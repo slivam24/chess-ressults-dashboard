@@ -12,6 +12,9 @@ import {
   totalRounds,
   pageTitle,
   parseStandings,
+  completedRound,
+  standingsUrl,
+  loadTournament,
 } from '../js/pairings.js';
 
 const load = (f) => parseHTML(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8')).document;
@@ -57,6 +60,8 @@ test('turnaj družstev: přehled a zápasy kola', () => {
     home: { name: 'Duras Ústí nad Labem "A"', nr: 12 },
     away: { name: 'ŠK Louny "A"', nr: 7 },
     result: '5½ : 2½',
+    boards: 8,
+    played: 8,
   });
   assert.equal(r.matches[2].result, '4 : 4');
 });
@@ -112,4 +117,66 @@ test('skončený turnaj: jména bez odkazů na hráče', () => {
   assert.equal(r.pairings[0].black.name, 'Tlustý, Ondřej');
   assert.equal(r.pairings[0].result, '0 – 1');
   assert.equal(r.pairings.at(-1).black.bye, true);
+});
+
+test('dohrané kolo: jednotlivci', () => {
+  const ind = (f) => ({ kind: 'individual', ...parseIndividualRound(load(f)) });
+  assert.equal(completedRound(ind('pairings-individual.html')), 3); // 4. kolo se ještě hraje
+  assert.equal(completedRound(ind('pairings-finished.html')), 9); // volno se nepočítá
+  assert.equal(completedRound(ind('pairings-future-rounds.html')), 5);
+  const bye = { name: 'volno', bye: true };
+  assert.equal(completedRound({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '' }, { black: bye, result: '' }] }), 0);
+  assert.equal(completedRound({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '+ – −' }, { black: bye, result: '' }] }), 1);
+  assert.equal(completedRound(null), 0);
+});
+
+test('dohrané kolo: družstva podle šachovnic', () => {
+  const doc = load('pairings-team-round.html');
+  assert.equal(completedRound({ kind: 'team', ...parseTeamRound(doc) }), 2);
+
+  // jedna šachovnice bez výsledku: kolo ještě není dohrané, i když má zápas skóre
+  const row = [...doc.querySelectorAll('tr')].find((tr) => tr.firstElementChild?.textContent.trim() === '3.2');
+  row.lastElementChild.textContent = '';
+  const r = parseTeamRound(doc);
+  assert.deepEqual([r.matches[2].boards, r.matches[2].played], [8, 7]);
+  assert.equal(completedRound({ kind: 'team', ...r }), 1);
+
+  // zápas bez šachovnic (volno) se nepočítá; data bez šachovnic se řídí skóre zápasů
+  const m = (boards, played, result = '') => ({ boards, played, result });
+  assert.equal(completedRound({ kind: 'team', round: 3, matches: [m(8, 8, '5 : 3'), m(0, 0)] }), 3);
+  assert.equal(completedRound({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }, { result: '' }] }), 2);
+  assert.equal(completedRound({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }] }), 3);
+});
+
+test('adresa pořadí po kole', () => {
+  assert.match(standingsUrl(1529674, false, 6), /tnr1529674\.aspx\?lan=5&art=1&rd=6&/);
+  assert.match(standingsUrl(1529674, true, 3), /art=46&rd=3&/);
+  assert.doesNotMatch(standingsUrl(1529674, false), /rd=/);
+});
+
+test('pořadí se stahuje po posledním dohraném kole, před 1. dohraným kolem vůbec', async () => {
+  const urls = [];
+  const getDoc = (pages) => async (url) => {
+    urls.push(url);
+    return load(/art=1\b/.test(url) ? 'standings-individual.html' : pages);
+  };
+  const t = await loadTournament(1, getDoc('pairings-individual.html'), { standings: true });
+  assert.equal(t.standingsRound, 3);
+  assert.match(urls.at(-1), /art=1&rd=3&/);
+  assert.equal(t.standings.after, 6); // nadpis stránky má přednost
+
+  // 1. kolo bez výsledků: druhý požadavek se vůbec nepošle
+  urls.length = 0;
+  const doc = load('pairings-individual.html');
+  const h3 = [...doc.querySelectorAll('h3')].find((h) => h.textContent.startsWith('4. Kolo'));
+  h3.textContent = '1. Kolo Datum kola 2026/11/14 Hodina 9:00';
+  for (const tr of h3.nextElementSibling.querySelectorAll('tr')) {
+    const res = tr.children[6]; // sloupec Výsledek
+    if (res && /\d\s*-\s*\d|½/.test(res.textContent)) res.textContent = '';
+  }
+  const t2 = await loadTournament(1, async (url) => (urls.push(url), /art=1\b/.test(url) ? load('standings-individual.html') : doc), { standings: true });
+  assert.equal(t2.round, 1);
+  assert.equal(t2.standingsRound, 0);
+  assert.equal(t2.standings, null);
+  assert.equal(urls.length, 1);
 });

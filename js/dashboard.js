@@ -16,10 +16,13 @@
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 //   ?data=<adresa>                  jiný zdroj dat z GitHubu (pro vývoj)
 
-import { parseTournamentInput, publicUrl, loadTournament } from './pairings.js?v=11';
+import { parseTournamentInput, publicUrl, loadTournament, loadStandings, completedRound } from './pairings.js?v=12';
 
 const REPO = 'slivam24/chess-ressults-dashboard';
 const REFRESH_MS = 30_000;
+// Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
+// a mezitím jednou za tuto dobu kvůli opravám výsledků.
+const STANDINGS_RECHECK_MS = 5 * 60_000;
 const STALE_MIN = 25;
 const IDLE_MS = 4000;
 const SCROLL_PX_S = 28;
@@ -122,7 +125,7 @@ function winner(result) {
 function headHtml(t, tnr, standings = false) {
   const parts = [];
   if (standings) {
-    const after = t?.standings?.after ?? (t?.kind === 'team' && t.matches?.some((m) => m.result) ? t.round : null);
+    const after = t?.standings?.after ?? null;
     parts.push(`<span class="round">Pořadí${after ? ` po ${after}. kole` : ''}</span>`);
     if (t?.rounds) parts.push(`${t.rounds} kol`);
   } else {
@@ -248,7 +251,9 @@ function renderPanel(el, tnr, view) {
   } else if (view === 'poradi' && (t?.pairings || t?.matches)) {
     const why = t.standingsError
       ? `Pořadí se nepodařilo načíst (${esc(t.standingsError)}).`
-      : t.standings === null
+      : t.standingsRound === 0
+        ? 'Pořadí se ukáže po dohrání 1. kola.'
+        : t.standings === null
         ? 'Pořadí zatím není zveřejněné.'
         : proxyUrl()
           ? 'Načítám pořadí…'
@@ -586,6 +591,32 @@ async function getDoc(url) {
   }
 }
 
+// pořadí podle čísla turnaje: { round, value: { standings, standingsRound }, at }
+const standingsCache = {};
+
+/** Doplní k turnaji pořadí po posledním dohraném kole; stahuje jen, když je ho potřeba. */
+async function addStandings(t) {
+  const rd = completedRound(t);
+  if (rd < 1) {
+    Object.assign(t, { standings: null, standingsRound: 0 });
+    return;
+  }
+  const c = standingsCache[t.tnr];
+  if (c?.round === rd && Date.now() - c.at < STANDINGS_RECHECK_MS) {
+    Object.assign(t, c.value);
+    return;
+  }
+  try {
+    const value = { standings: await loadStandings(t.tnr, t.kind === 'team', rd, getDoc), standingsRound: rd };
+    standingsCache[t.tnr] = { round: rd, value, at: Date.now() };
+    Object.assign(t, value);
+  } catch (e) {
+    // zůstane dřív stažené pořadí (s nadpisem svého kola), jinak chyba; zkusí se při dalším obnovení
+    if (c) Object.assign(t, c.value);
+    else t.standingsError = e.message;
+  }
+}
+
 async function loadLive() {
   const want = panels();
   const ids = [...new Set(want.map(([tnr]) => tnr).filter(Boolean))];
@@ -593,7 +624,9 @@ async function loadLive() {
   let err = null;
   for (const tnr of ids) {
     try {
-      live[tnr] = { ...(await loadTournament(tnr, getDoc, { standings: needStandings(tnr) })), fetched: new Date().toISOString() };
+      const t = await loadTournament(tnr, getDoc);
+      if (needStandings(tnr)) await addStandings(t);
+      live[tnr] = { ...t, fetched: new Date().toISOString() };
     } catch (e) {
       err = `turnaj ${tnr}: ${e.message}`;
       live[tnr] = live[tnr]?.pairings || live[tnr]?.matches ? { ...live[tnr], error: e.message } : { tnr, error: e.message };
