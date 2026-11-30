@@ -7,5 +7,11 @@
   "main": "cloudflare-worker.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Které weby smí prostředníka používat (schéma + doména, bez cesty), oddělené čárkou; "*" = kdokoli.
+  // localhost:8080 je pro vývoj (npm run serve). Při nasazení z GitHubu tato hodnota přepíše
+  // proměnnou nastavenou ve webovém rozhraní Cloudflare.
+  "vars": {
+    "ALLOWED_ORIGINS": "https://slivam24.github.io,http://localhost:8080"
+  }
 }
