@@ -13,5 +13,12 @@
   // proměnnou nastavenou ve webovém rozhraní Cloudflare.
   "vars": {
     "ALLOWED_ORIGINS": "https://slivam24.github.io,http://localhost:8080"
+  },
+  // Zkušební verze z jiných větví než main (Cloudflare je sestavuje příkazem `wrangler preview`)
+  // potřebují vlastní hodnoty proměnných; bez tohoto bloku sestavení větve selže.
+  "previews": {
+    "vars": {
+      "ALLOWED_ORIGINS": "https://slivam24.github.io,http://localhost:8080"
+    }
   }
 }
