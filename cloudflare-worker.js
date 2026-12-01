@@ -5,25 +5,50 @@
 // může načítat přímo, každých 30 sekund a pro jakýkoli turnaj.
 //
 // Pustí jen stránky turnajů na chess-results.com (tnrČÍSLO.aspx), nic jiného.
+// Odpovídá jen webům z proměnné ALLOWED_ORIGINS (wrangler.jsonc), aby jiné stránky
+// nečerpaly denní limit účtu Cloudflare; bez proměnné odpovídá všem.
 // Použití: https://<tvůj-worker>.workers.dev/?url=https://chess-results.com/tnr1529674.aspx?lan=5&art=2
 //
 // Nasazení: viz README, oddíl „Živé načítání každých 30 sekund“.
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-};
+/** Seznam povolených webů (schéma + doména, bez cesty); '*' = kdokoli. */
+export function allowedOrigins(env) {
+  return String(env?.ALLOWED_ORIGINS || '*')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
 
-const reply = (body, status, extra = {}) =>
-  new Response(body, { status, headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', ...extra } });
+/** Smí web s touto hlavičkou Origin prostředníka použít? Bez Origin (ne z prohlížeče) jen při '*'. */
+export function originAllowed(origin, env) {
+  const list = allowedOrigins(env);
+  if (list.includes('*')) return true;
+  return !!origin && list.includes(origin);
+}
+
+function corsHeaders(origin, env) {
+  const any = allowedOrigins(env).includes('*');
+  return {
+    'Access-Control-Allow-Origin': any ? '*' : origin || 'null',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+    ...(any ? {} : { Vary: 'Origin' }),
+  };
+}
 
 export default {
-  async fetch(request) {
-    if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin') || '';
+    const cors = originAllowed(origin, env) ? corsHeaders(origin, env) : {};
+    const reply = (body, status, extra = {}) =>
+      new Response(body, { status, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8', ...extra } });
+
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method !== 'GET') return reply('Jen GET.', 405);
 
     const raw = new URL(request.url).searchParams.get('url');
     if (!raw) return reply('Prostředník pro dashboard běží. Chybí parametr ?url=', 200);
+    if (!originAllowed(origin, env)) return reply('Tento web nemá k prostředníkovi přístup (ALLOWED_ORIGINS).', 403);
 
     let target;
     try {
@@ -49,7 +74,7 @@ export default {
       });
       return new Response(await res.text(), {
         status: res.status,
-        headers: { ...CORS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=10' },
+        headers: { ...cors, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=10' },
       });
     } catch (e) {
       return reply(`chess-results neodpověděl: ${e.message}`, 502);

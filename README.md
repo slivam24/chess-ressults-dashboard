@@ -19,7 +19,9 @@ Adresa: **https://slivam24.github.io/chess-ressults-dashboard/**
 - **Los / Pořadí / Los + pořadí:** tlačítka nahoře nebo klávesy **L**, **P** a **O**. *Los + pořadí* ukáže
   u jednoho turnaje (toho vlevo) los vlevo a pořadí vpravo. Pořadí je „Pořadí po N. kole“ z chess-results
   s body a pomocnými hodnoceními (sloupce, které jsou u všech stejné, se vynechají); u družstev tabulka
-  družstev. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
+  družstev. Ukazuje se vždy **po posledním dohraném kole** (všechny partie, u družstev všechny šachovnice,
+  mají výsledek; kontumace se počítají, volno ne), průběžné pořadí uprostřed kola ne. Před dohráním
+  1. kola pořadí není. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
   (v ⚙ Turnaje jde nastavit vždy / nikdy, nebo adresou `?sloupce=2` / `?sloupce=1`).
   Volba se pamatuje, jde zadat i adresou `?zobrazeni=poradi` nebo `?zobrazeni=oba`.
 - **Velikost písma:** tlačítka **A−**, **A+** a **Auto**, nebo klávesy **−**, **+** a **0**. Zvětšení je násobek
@@ -43,7 +45,11 @@ zveřejněná jen s nenasazenými hráči se přeskočí), u turnaje družstev n
 chess-results nedovoluje stránce z jiného webu číst svůj obsah (chybí hlavička `Access-Control-Allow-Origin`)
 a veřejní prostředníci (CORS proxy) nefungují. Proto je tu vlastní malý prostředník, `cloudflare-worker.js`,
 který běží zdarma na Cloudflare. S ním dashboard načítá los **přímo z chess-results každých 30 sekund,
-pro jakýkoli turnaj zadaný na stránce**. Prostředník pustí jen stránky turnajů na chess-results.com.
+pro jakýkoli turnaj zadaný na stránce**. Prostředník pustí jen stránky turnajů na chess-results.com
+a odpovídá jen webům z proměnné `ALLOWED_ORIGINS` ve `wrangler.jsonc` (teď `https://slivam24.github.io`
+a `http://localhost:8080` pro vývoj), aby cizí stránky nečerpaly denní limit účtu Cloudflare.
+Kdo si dashboard zveřejní na vlastní adrese a prostředníka nasadí přes GitHub, změní ji na svou adresu
+(nebo `*` = kdokoli). Prostředník zřízený ručně zkopírováním kódu proměnnou nemá a odpovídá všem.
 
 Zřízení přes GitHub (nejjednodušší, jde i z telefonu):
 
@@ -64,12 +70,15 @@ Ruční zřízení (zkopírováním kódu):
 5. Adresu vlož buď do `scripts/dashboard.json` jako `"proxy": "https://…workers.dev"` (platí pro všechny
    obrazovky), nebo jen na jednom zařízení do **⚙ Turnaje → Prostředník pro živé načítání**.
 
-Bezplatný tarif Cloudflare má 100 000 požadavků denně; dashboard jich potřebuje 2 až 4 za 30 sekund,
-tedy kolem 10 000 za celý den.
+Bezplatný tarif Cloudflare má 100 000 požadavků denně za celý účet (všechny jeho Workery dohromady).
+Dashboard potřebuje za 30 sekund jeden požadavek na turnaj jednotlivců a dva na turnaj družstev, tedy
+se dvěma turnaji 2 až 4, celý den kolem 6 000 až 11 500. Pořadí se k tomu stahuje jen jednou po každém
+dohraném kole (a pak jednou za 5 minut kvůli případným opravám výsledků).
 
 ## Kdy se co stahuje
 
-- **Jen když je dashboard otevřený a vidět.** Stránka načítá los a pořadí každých 30 s přes prostředníka.
+- **Jen když je dashboard otevřený a vidět.** Stránka načítá los každých 30 s přes prostředníka.
+  Pořadí (když je zobrazené) jen po dohrání kola a pak jednou za 5 minut.
   Záložka na pozadí nebo minimalizované okno nestahuje nic; po návratu se los hned obnoví.
   Když stránku nikdo nemá otevřenou, chess-results ani Cloudflare nic nedostávají.
 - **Úloha na GitHubu** (`.github/workflows/dashboard.yml`) je jen záloha pro případ, že prostředník nejde:

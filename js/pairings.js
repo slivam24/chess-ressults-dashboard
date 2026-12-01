@@ -215,6 +215,14 @@ export function parseTeamRound(doc) {
       const c = directCells(tr);
       if (c.length === 1 && !info) info = parseRoundHeading(text(c[0]));
       const t = c.map(text);
+      // řádek šachovnice pod zápasem: '1.1' | titul | jméno | Rtg | - | titul | jméno | Rtg | '1 - 0'
+      if (c.length >= 7 && /^\d{1,3}\.\d{1,2}$/.test(t[0]) && matches.length) {
+        const dash = t.findIndex((x, i) => i > 2 && x === '-');
+        const m = matches[matches.length - 1];
+        m.boards++;
+        if (dash >= 0 && normResult(t[dash + 4] ?? '')) m.played++;
+        continue;
+      }
       if (c.length < 7 || !isTeamHeader(t[0])) continue;
       // Šach. | č. | Družstvo | Rtg | - | č. | Družstvo | Rtg | skóre
       const dash = t.findIndex((x, i) => i > 2 && x === '-');
@@ -227,6 +235,8 @@ export function parseTeamRound(doc) {
         home: { name: home, nr: Number(t[1]) || null },
         away: { name: away, nr: Number(t[dash + 1]) || null },
         result: clean(t[dash + 4] ?? '').replace(/^[-:]$/, '').replace(/\s*:\s*/, ' : '),
+        boards: 0, // šachovnic pod zápasem
+        played: 0, // z toho se zadaným výsledkem
       });
     }
     if (matches.length) return { ...(info || roundInfoFor(table) || {}), matches };
@@ -288,11 +298,35 @@ export function parseStandings(doc) {
   return null;
 }
 
+/**
+ * Poslední kolo, které má všechny výsledky (0 = ještě žádné). Průběžné pořadí uprostřed kola
+ * nedává smysl, proto se pořadí ukazuje po tomto kole.
+ * Jednotlivci: každá partie má výsledek (volno a nenasazení hráči se nepočítají).
+ * Družstva: každá šachovnice každého zápasu má výsledek; zápas bez šachovnic (volno) se nepočítá.
+ * Kontumace jsou výsledek.
+ */
+export function completedRound(t) {
+  if (!t?.round) return 0;
+  let done;
+  if (t.kind === 'team') {
+    const all = t.matches || [];
+    const withBoards = all.filter((m) => m.boards > 0);
+    done = withBoards.length
+      ? withBoards.every((m) => m.played >= m.boards)
+      : all.length > 0 && all.every((m) => m.result); // data bez šachovnic (starší formát)
+  } else {
+    const games = (t.pairings || []).filter((g) => !g.black?.bye);
+    done = games.length > 0 && games.every((g) => g.result);
+  }
+  return done ? t.round : t.round - 1;
+}
+
 /** Adresy stránek. turdet=YES přidá hlavičku turnaje (počet kol). */
 export const individualUrl = (tnr) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=2&turdet=YES&zeilen=0`;
 export const teamRoundUrl = (tnr, rd) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=3&rd=${rd}&turdet=NO&zeilen=0`;
-export const standingsUrl = (tnr, team) =>
-  `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${team ? 46 : 1}&turdet=NO&zeilen=0`;
+/** Pořadí po kole rd (art=1&rd=6 → „Pořadí po 6 kole“); bez rd chess-results ukáže průběžný stav. */
+export const standingsUrl = (tnr, team, rd) =>
+  `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${team ? 46 : 1}${rd ? `&rd=${rd}` : ''}&turdet=NO&zeilen=0`;
 export const publicUrl = (tnr) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=2`;
 
 /** Číslo turnaje z čísla nebo odkazu na kteroukoli stránku turnaje. */
@@ -325,12 +359,27 @@ export async function loadTournament(tnr, getDoc, { pause = () => Promise.resolv
     t = { ...base, kind: 'individual', round: round.round, date: round.date, time: round.time, pairings: round.pairings };
   }
   if (standings) {
-    await pause();
-    try {
-      t.standings = parseStandings(await getDoc(standingsUrl(tnr, team)));
-    } catch (e) {
-      t.standingsError = e.message;
+    const rd = completedRound(t);
+    t.standingsRound = rd;
+    if (rd < 1) {
+      t.standings = null; // pořadí bude až po dohrání 1. kola
+    } else {
+      await pause();
+      try {
+        t.standings = await loadStandings(tnr, team, rd, getDoc);
+      } catch (e) {
+        t.standingsError = e.message;
+      }
     }
   }
   return t;
+}
+
+/**
+ * Pořadí po dohraném kole rd. Vrací { after, columns, rows } nebo null.
+ * after je kolo z nadpisu stránky; tabulka družstev ho v nadpisu nemá, pak platí rd.
+ */
+export async function loadStandings(tnr, team, rd, getDoc) {
+  const st = parseStandings(await getDoc(standingsUrl(tnr, team, rd)));
+  return st && { ...st, after: st.after ?? rd };
 }
