@@ -13,6 +13,7 @@ import {
   pageTitle,
   parseStandings,
   completedRound,
+  winner,
   standingsUrl,
   loadTournament,
   loadStandings,
@@ -118,6 +119,18 @@ test('skončený turnaj: jména bez odkazů na hráče', () => {
   assert.equal(r.pairings[0].black.name, 'Tlustý, Ondřej');
   assert.equal(r.pairings[0].result, '0 – 1');
   assert.equal(r.pairings.at(-1).black.bye, true);
+});
+
+test('vítěz partie, zápasu i kontumace', () => {
+  assert.equal(winner('1 – 0'), 1);
+  assert.equal(winner('0 – 1'), -1);
+  assert.equal(winner('½ – ½'), 0);
+  assert.equal(winner('5½ : 2½'), 1);
+  assert.equal(winner(''), 0);
+  // kontumace tak, jak ji zapíše parser z textu stránky
+  const html = fs.readFileSync(new URL('./fixtures/pairings-finished.html', import.meta.url), 'utf8');
+  const forfeit = (raw) => winner(parseIndividualRound(parseHTML(html.replace('0 - 1', raw)).document).pairings[0].result);
+  assert.deepEqual(['+ - -', '- - +', '- - -'].map(forfeit), [1, -1, 0]);
 });
 
 test('dohrané kolo: jednotlivci', () => {
