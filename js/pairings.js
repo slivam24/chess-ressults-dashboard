@@ -58,6 +58,16 @@ function normResult(s) {
   return RESULT_RE.test(t.replace(/\s/g, '')) ? t.replace(/\s*([-:])\s*/, ' – ') : t;
 }
 
+/** Kdo vyhrál: 1 bílý / domácí, -1 černý / hosté, 0 remíza nebo nehráno. */
+export function winner(result) {
+  const m = /^\s*([\d½K+−-]+)\s*[–:-]\s*([\d½K+−-]+)\s*$/.exec(result || '');
+  if (!m) return 0;
+  const val = (s) => (s.startsWith('+') ? 1 : /^[−-]/.test(s) ? 0 : parseFloat(s.replace('½', '.5').replace(/^\./, '0.').replace('K', '')) || 0);
+  const a = val(m[1]);
+  const b = val(m[2]);
+  return a > b ? 1 : a < b ? -1 : 0;
+}
+
 /** Kolo, datum a hodina z textu nadpisu kola. */
 export function parseRoundHeading(s) {
   const t = clean(s);

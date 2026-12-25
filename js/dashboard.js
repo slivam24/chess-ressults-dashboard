@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, loadTournament, loadStandings, completedRound } from './pairings.js?v=13';
+import { parseTournamentInput, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=14';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -82,16 +82,6 @@ function fmtDate(iso) {
   return `${DAYS[d.getDay()]} ${d.getDate()}. ${d.getMonth() + 1}.`;
 }
 const hhmm = (d) => d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
-
-/** Kdo vyhrál: 1 bílý / domácí, -1 černý / hosté, 0 remíza nebo nehráno. */
-function winner(result) {
-  const m = /^\s*([\d½K+\-]+)\s*[–:-]\s*([\d½K+\-]+)\s*$/.exec(result || '');
-  if (!m) return 0;
-  const val = (s) => (s.startsWith('+') ? 1 : s.startsWith('-') ? 0 : parseFloat(s.replace('½', '.5').replace(/^\./, '0.').replace('K', '')) || 0);
-  const a = val(m[1]);
-  const b = val(m[2]);
-  return a > b ? 1 : a < b ? -1 : 0;
-}
 
 // ---------- vykreslení ----------
 
@@ -238,7 +228,6 @@ function renderPanel(el, tnr, view) {
   fitTitle(el);
   if (table) {
     layoutPanel(el);
-    document.fonts?.ready.then(() => layoutPanel(el));
   }
 }
 
@@ -331,19 +320,23 @@ function fit(panel) {
       if (l) t.classList.add(...l.split(' '));
     }
   };
+  const MIN = 16;
   let pick = { layout: '', size: 0 };
-  for (const l of LAYOUTS) {
+  // nevejde-li se na výšku ani nejmenší písmo v nejnižším rozložení, hledání nic nenajde (a u stovek řádků trvá sekundy)
+  setLayout('');
+  box.style.fontSize = `${MIN}px`;
+  const tooLong = box.offsetHeight > H;
+  for (const l of tooLong ? [] : LAYOUTS) {
     setLayout(l);
     const size = best(false);
     // bohatší rozložení musí dovolit znatelně větší písmo, zalomení ještě o něco víc
     if (size > pick.size * (l.includes('wrap') ? 1.3 : 1.15)) pick = { layout: l, size };
   }
-  const MIN = 16;
   let widthOk = true;
   if (pick.size < MIN) {
     // hodně šachovnic: raději čitelné písmo s posouváním, zkrácená jména nevadí tolik
     setLayout('');
-    const size = best(true);
+    const size = tooLong ? 0 : best(true);
     pick = { layout: '', size: Math.max(MIN, size) };
     widthOk = false;
   }
@@ -574,12 +567,18 @@ async function loadLive() {
 }
 
 let loading = null;
+let again = false;
 function load() {
+  // změna turnaje nebo zobrazení během načítání: po dokončení se načte ještě jednou
+  if (loading) again = true;
   // jedno načítání naráz; pomalý chess-results nesmí vrstvit požadavky
   loading ??= (async () => {
     try {
-      await loadLive();
-      render();
+      do {
+        again = false;
+        await loadLive();
+        render();
+      } while (again);
     } finally {
       loading = null;
     }
@@ -702,7 +701,7 @@ function start() {
   render();
   load();
   // načítá se jen na viditelné stránce: záložka na pozadí ani minimalizované okno nic nestahují
-  setInterval(() => document.visibilityState === 'visible' && load(), REFRESH_MS);
+  setInterval(() => document.visibilityState === 'visible' && !loading && load(), REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') load();
   });
