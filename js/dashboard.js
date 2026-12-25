@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=14';
+import { parseTournamentInput, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=15';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -103,7 +103,7 @@ function headHtml(t, tnr, standings = false) {
 }
 
 function playerHtml(p, side) {
-  if (!p || p.bye) return `<span class="bye">volno</span>`;
+  if (!p || p.bye) return `<span class="bye">${esc(p?.name || 'volno')}</span>`;
   const ttl = p.title ? `<span class="ttl">${esc(p.title)}</span>` : '';
   const metaParts = [p.rating, p.points != null ? `${fmtPts(p.points)} b.` : ''].filter(Boolean);
   const meta = metaParts.length ? `<span class="meta">${esc(metaParts.join(' · '))}</span>` : '';

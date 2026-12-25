@@ -121,6 +121,13 @@ test('skončený turnaj: jména bez odkazů na hráče', () => {
   assert.equal(r.pairings.at(-1).black.bye, true);
 });
 
+test('skončený turnaj: jméno začínající na „volno“ není volný los', () => {
+  const html = fs.readFileSync(new URL('./fixtures/pairings-finished.html', import.meta.url), 'utf8');
+  const r = parseIndividualRound(parseHTML(html.replaceAll('Tlustý', 'Volnohradský')).document);
+  assert.equal(r.pairings[0].black.name, 'Volnohradský, Ondřej');
+  assert.equal(r.pairings.at(-1).black.bye, true);
+});
+
 test('vítěz partie, zápasu i kontumace', () => {
   assert.equal(winner('1 – 0'), 1);
   assert.equal(winner('0 – 1'), -1);

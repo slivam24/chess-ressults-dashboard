@@ -28,7 +28,8 @@ const ROUND_RE = /(\d{1,2})\s*\.\s*(?:kolo|round|runde|rd|ronda|tour|turno|kolo)
 const TIME_RE = /\b(\d{1,2}):(\d{2})\b/;
 const TITLE_RE = /^(?:GM|IM|FM|CM|WGM|WIM|WFM|WCM|AGM|AIM|AFM|ACM)$/;
 const RESULT_RE = /^(?:[½01+\-=]|0K|1K|½K|-K|\+K)\s*[-:]\s*(?:[½01+\-=]|0K|1K|½K|-K|\+K)$/i;
-const BYE_RE = /(?:bye|volno|nehraje|spielfrei|soupeře|not paired|ausgelost|allocated)/i;
+// celá slova: jinak by zmizel hráč Volnohradský
+const BYE_RE = /\b(?:bye|volno|nehraje|spielfrei|soupeře|not paired|ausgelost|allocated)\b/i;
 
 const isTeamHeader = (t) => /^(?:šach|bo|br|tisch|board|brd|č)\.?$/i.test(t);
 

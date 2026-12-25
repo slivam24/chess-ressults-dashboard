@@ -246,32 +246,6 @@ table.pairs {
 }
 .empty-state strong { color: var(--text); }
 
-/* úvodní nabídka celé obrazovky */
-.start {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1rem;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(3px);
-  z-index: 10;
-}
-.start[hidden] { display: none; }
-.start-btn {
-  display: grid;
-  gap: 0.4rem;
-  justify-items: center;
-  font-size: clamp(1.3rem, 2.6vw, 2.4rem);
-  font-weight: 700;
-  padding: 1.4em 2em;
-  border: 2px solid var(--accent);
-  border-radius: 18px;
-  background: var(--panel);
-}
-.start-btn small { font-size: 0.5em; font-weight: 400; color: var(--muted); }
-.start-icon { font-size: 1.8em; color: var(--accent); line-height: 1; }
 .link-btn { border: 0; color: var(--muted); text-decoration: underline; }
 
 /* nastavení */
