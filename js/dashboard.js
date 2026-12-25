@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=16';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=17';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -333,9 +333,13 @@ function fit(panel) {
   }
   let widthOk = true;
   if (pick.size < MIN) {
-    // hodně šachovnic: raději čitelné písmo s posouváním, zkrácená jména nevadí tolik;
-    // úzký panel: raději bez ratingu a se zalomením, ať jsou jména vidět celá
-    pick = { layout: tooLong ? '' : 'nometa wrap', size: MIN };
+    // čitelné písmo a celá jména: dlouhý los se posouvá, takže se jména smí zalomit i vedle ratingu;
+    // když to nestačí nebo je panel jen úzký, rating a body se schovají
+    const whole = (tooLong ? ['', 'wrap'] : []).find((l) => {
+      setLayout(l);
+      return noOverflow();
+    });
+    pick = { layout: whole ?? 'nometa wrap', size: MIN };
     widthOk = false;
   }
   setLayout(pick.layout);
