@@ -37,7 +37,7 @@ function directCells(tr) {
   return [...tr.children].filter((el) => el.tagName === 'TD' || el.tagName === 'TH');
 }
 
-const text = (el) => clean(el?.textContent).replace(/½/g, '½');
+const text = (el) => clean(el?.textContent);
 
 const num = (s) => (/^\d{3,4}$/.test(clean(s)) ? Number(clean(s)) : null);
 
@@ -50,7 +50,7 @@ function points(s) {
 }
 
 function normResult(s) {
-  const t = clean(s).replace(/½/g, '½').replace(/\s+/g, ' ');
+  const t = clean(s);
   if (!t || t === '-' || t === ':') return '';
   // kontumace: '+ - -' a '- - +'
   if (/^\+\s*-\s*-$/.test(t)) return '+ – −';
@@ -231,11 +231,11 @@ export function parseTeamRound(doc) {
         const dash = t.findIndex((x, i) => i > 2 && x === '-');
         const m = matches[matches.length - 1];
         m.boards++;
-        if (dash >= 0 && normResult(t[dash + 4] ?? '')) m.played++;
+        if (dash >= 0 && normResult(t.at(-1))) m.played++;
         continue;
       }
       if (c.length < 7 || !isTeamHeader(t[0])) continue;
-      // Šach. | č. | Družstvo | Rtg | - | č. | Družstvo | Rtg | skóre
+      // Šach. | č. | Družstvo | Rtg | - | č. | Družstvo | Rtg | skóre; některé soutěže mají za Rtg další sloupec
       const dash = t.findIndex((x, i) => i > 2 && x === '-');
       if (dash < 0) continue;
       const home = t[2];
@@ -243,9 +243,9 @@ export function parseTeamRound(doc) {
       if (!home || !away) continue;
       matches.push({
         board: matches.length + 1,
-        home: { name: home, nr: Number(t[1]) || null },
-        away: { name: away, nr: Number(t[dash + 1]) || null },
-        result: clean(t[dash + 4] ?? '').replace(/^[-:]$/, '').replace(/\s*:\s*/, ' : '),
+        home: { name: home },
+        away: { name: away },
+        result: t.at(-1).replace(/^[-:]$/, '').replace(/\s*:\s*/, ' : '),
         boards: 0, // šachovnic pod zápasem
         played: 0, // z toho se zadaným výsledkem
       });
@@ -301,7 +301,7 @@ export function parseStandings(doc) {
         name,
         title: TITLE_RE.test(before) ? before : null,
         rating: ratingIdx >= 0 ? num(text(cells[ratingIdx])) : null,
-        values: valueIdx.map((i) => text(cells[i]).replace(/\u00bd/g, '½').replace(/,5$/, '½').replace(/^0½$/, '½')),
+        values: valueIdx.map((i) => text(cells[i]).replace(/,5$/, '½').replace(/^0½$/, '½')),
       });
     }
     if (out.length) return { after, columns: valueIdx.map((i) => head[i]), rows: out };
@@ -346,6 +346,9 @@ export function parseTournamentInput(raw) {
   const m = /chess-results\.com\/tnr(\d{3,9})\.aspx/i.exec(t);
   return m ? Number(m[1]) : null;
 }
+
+/** Zadané turnaje; výchozí jen když není zadaný ani jeden (vedle zadaného nesmí naskočit cizí turnaj). */
+export const chooseTournaments = (own, defaults) => (own.vlevo || own.vpravo ? own : defaults);
 
 /**
  * Stáhne a přečte los aktuálního kola jednoho turnaje.

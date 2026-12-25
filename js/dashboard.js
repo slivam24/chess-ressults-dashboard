@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=15';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=16';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -61,12 +61,11 @@ let columns = ['1', '2'].includes(params.get('sloupce')) ? params.get('sloupce')
 
 // turnaj: z adresy, nebo naposledy zadaný v tomto prohlížeči
 const pick = (key) => parseTournamentInput(params.get(key) || '') || parseTournamentInput(store.get(key));
-// výchozí ze scripts/dashboard.json, jen když není zadaný ani jeden: vedle zadaného nesmí naskočit cizí turnaj
-const chosen = () => {
-  const own = { vlevo: pick('vlevo'), vpravo: pick('vpravo') };
-  if (own.vlevo || own.vpravo) return own;
-  return { vlevo: parseTournamentInput(cfg.vlevo), vpravo: parseTournamentInput(cfg.vpravo) };
-};
+const chosen = () =>
+  chooseTournaments(
+    { vlevo: pick('vlevo'), vpravo: pick('vpravo') },
+    { vlevo: parseTournamentInput(cfg.vlevo), vpravo: parseTournamentInput(cfg.vpravo) },
+  );
 
 // ---------- pomocné ----------
 
@@ -303,13 +302,13 @@ function fit(panel) {
     }
     return true;
   };
-  const best = (heightOnly) => {
+  const best = () => {
     let lo = 0;
     let hi = Math.min(80, Math.max(14, H / 4));
     for (let i = 0; i < 10; i++) {
       const mid = (lo + hi) / 2;
       box.style.fontSize = `${mid}px`;
-      if (box.offsetHeight <= H && (heightOnly || noOverflow())) lo = mid;
+      if (box.offsetHeight <= H && noOverflow()) lo = mid;
       else hi = mid;
     }
     return lo;
@@ -328,16 +327,15 @@ function fit(panel) {
   const tooLong = box.offsetHeight > H;
   for (const l of tooLong ? [] : LAYOUTS) {
     setLayout(l);
-    const size = best(false);
+    const size = best();
     // bohatší rozložení musí dovolit znatelně větší písmo, zalomení ještě o něco víc
     if (size > pick.size * (l.includes('wrap') ? 1.3 : 1.15)) pick = { layout: l, size };
   }
   let widthOk = true;
   if (pick.size < MIN) {
-    // hodně šachovnic: raději čitelné písmo s posouváním, zkrácená jména nevadí tolik
-    setLayout('');
-    const size = tooLong ? 0 : best(true);
-    pick = { layout: '', size: Math.max(MIN, size) };
+    // hodně šachovnic: raději čitelné písmo s posouváním, zkrácená jména nevadí tolik;
+    // úzký panel: raději bez ratingu a se zalomením, ať jsou jména vidět celá
+    pick = { layout: tooLong ? '' : 'nometa wrap', size: MIN };
     widthOk = false;
   }
   setLayout(pick.layout);
@@ -553,17 +551,14 @@ async function loadLive() {
     try {
       const t = await loadTournament(tnr, getDoc);
       if (needStandings(tnr)) await addStandings(t);
-      live[tnr] = { ...t, fetched: new Date().toISOString() };
+      live[tnr] = t;
+      liveOk = new Date();
     } catch (e) {
       err = `turnaj ${tnr}: ${e.message}`;
       live[tnr] = live[tnr]?.pairings || live[tnr]?.matches ? { ...live[tnr], error: e.message } : { tnr, error: e.message };
     }
   }
-  if (err) liveError = err;
-  else {
-    liveError = null;
-    liveOk = new Date();
-  }
+  liveError = err;
 }
 
 let loading = null;
