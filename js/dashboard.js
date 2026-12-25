@@ -1,29 +1,21 @@
 // Dashboard: vlevo a vpravo los aktuálního kola dvou turnajů z chess-results.com.
 //
-// chess-results nepovoluje čtení z cizích stránek (CORS). Data proto jdou dvěma cestami:
-//   živě:    přes vlastního prostředníka (Cloudflare Worker, cloudflare-worker.js) každých 30 s,
-//            pro jakýkoli turnaj zadaný na stránce,
-//   GitHub:  bez prostředníka los stahuje úloha .github/workflows/dashboard.yml do větve
-//            dashboard-data (jen turnaje ze scripts/dashboard.json, zhruba po 10 minutách).
-// Turnaj bez dat se ukáže přímo jako stránka chess-results (obnovuje se každých 30 s).
+// chess-results nepovoluje čtení z cizích stránek (CORS). Los se proto načítá každých 30 s přes
+// vlastního prostředníka (Cloudflare Worker, cloudflare-worker.js), pro jakýkoli turnaj zadaný na stránce.
 //
 // Parametry adresy:
 //   ?vlevo=1516901&vpravo=1507857   turnaje (číslo nebo odkaz)
-//   ?proxy=<adresa Workeru>         prostředník pro živé načítání (zapamatuje se v prohlížeči)
 //   ?tema=svetle                    světlý vzhled
 //   ?start=ne                       bez úvodního okna se zadáním turnajů (rovnou zobrazí turnaje)
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
-//   ?data=<adresa>                  jiný zdroj dat z GitHubu (pro vývoj)
 
-import { parseTournamentInput, publicUrl, loadTournament, loadStandings, completedRound } from './pairings.js?v=12';
+import { parseTournamentInput, loadTournament, loadStandings, completedRound } from './pairings.js?v=13';
 
-const REPO = 'slivam24/chess-ressults-dashboard';
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
 // a mezitím jednou za tuto dobu kvůli opravám výsledků.
 const STANDINGS_RECHECK_MS = 5 * 60_000;
-const STALE_MIN = 25;
 const IDLE_MS = 4000;
 const SCROLL_PX_S = 28;
 const SCROLL_PAUSE_MS = 5000;
@@ -32,15 +24,6 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 if (/^(svetle|světlé|light)$/i.test(params.get('tema') || '')) document.documentElement.dataset.theme = 'light';
-
-function repoSlug() {
-  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
-  const first = location.pathname.split('/').filter(Boolean)[0];
-  return m && first && !first.endsWith('.html') ? `${m[1]}/${first}` : REPO;
-}
-const SLUG = repoSlug();
-const DATA_URL = params.get('data') || `https://raw.githubusercontent.com/${SLUG}/dashboard-data/dashboard.json`;
-const WORKFLOW_URL = `https://github.com/${SLUG}/actions/workflows/dashboard.yml`;
 
 // paměť prohlížeče: jen pohodlí (poslední turnaje, adresa prostředníka), bez ní vše funguje dál
 const store = {
@@ -62,15 +45,10 @@ const store = {
 };
 
 let cfg = {}; // scripts/dashboard.json z webu: výchozí turnaje a prostředník
-let data = null; // los z GitHubu
-let lastJson = '';
-let lastOk = null;
-let lastError = null;
 const live = {}; // los načtený živě, podle čísla turnaje
 let liveOk = null;
 let liveError = null;
 
-if (params.get('proxy') != null) store.set('proxy', params.get('proxy').trim());
 const proxyUrl = () => store.get('proxy') || cfg.proxy || '';
 
 // zobrazení: los, nebo pořadí; velikost písma: násobek automatické velikosti
@@ -81,18 +59,13 @@ const ZOOM_STEP = 1.15;
 // pořadí ve dvou sloupcích: auto (když to dovolí větší písmo), '2' vždy, '1' nikdy
 let columns = ['1', '2'].includes(params.get('sloupce')) ? params.get('sloupce') : store.get('columns') || 'auto';
 
-// turnaj: z adresy, naposledy zadaný v tomto prohlížeči, nebo výchozí ze scripts/dashboard.json
-const pick = (key, withDefaults = true) =>
-  parseTournamentInput(params.get(key) || '') ||
-  parseTournamentInput(store.get(key)) ||
-  (withDefaults ? parseTournamentInput(String(cfg[key] ?? '')) || data?.[key] : null) ||
-  null;
-const chosen = () => ({ vlevo: pick('vlevo'), vpravo: pick('vpravo') });
-const tour = (tnr) => {
-  const l = live[tnr];
-  const g = data?.tournaments?.[tnr];
-  if (l?.pairings || l?.matches) return l;
-  return g && (g.pairings || g.matches) ? { ...g, error: l?.error || g.error } : l || g;
+// turnaj: z adresy, nebo naposledy zadaný v tomto prohlížeči
+const pick = (key) => parseTournamentInput(params.get(key) || '') || parseTournamentInput(store.get(key));
+// výchozí ze scripts/dashboard.json, jen když není zadaný ani jeden: vedle zadaného nesmí naskočit cizí turnaj
+const chosen = () => {
+  const own = { vlevo: pick('vlevo'), vpravo: pick('vpravo') };
+  if (own.vlevo || own.vpravo) return own;
+  return { vlevo: parseTournamentInput(cfg.vlevo), vpravo: parseTournamentInput(cfg.vpravo) };
 };
 
 // ---------- pomocné ----------
@@ -215,21 +188,10 @@ function standingsTable(t, list = t.standings.rows, max = 4) {
   return `<table class="pairs stand">${colgroup}<thead><tr><th></th><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function frameHtml(tnr, why) {
-  const how = proxyUrl()
-    ? ''
-    : ` Přehledné zobrazení: zadej turnaj v <a href="${WORKFLOW_URL}" target="_blank" rel="noopener">Actions → Dashboard → Run workflow</a>,
-      nebo zapni živé načítání (⚙ Turnaje).`;
-  return `<div class="frame-wrap">
-    <div class="frame-note">${why} Zobrazuji přímo stránku chess-results, obnovuje se každých 30 s.${how}</div>
-    <iframe src="${esc(publicUrl(tnr))}" title="chess-results.com, turnaj ${tnr}" referrerpolicy="no-referrer"></iframe>
-  </div>`;
-}
-
 const panelState = new WeakMap();
 
 function renderPanel(el, tnr, view) {
-  const t = tnr ? tour(tnr) : null;
+  const t = tnr ? live[tnr] : null;
   let html;
   let table = false;
   let variants = null;
@@ -255,25 +217,24 @@ function renderPanel(el, tnr, view) {
         ? 'Pořadí se ukáže po dohrání 1. kola.'
         : t.standings === null
         ? 'Pořadí zatím není zveřejněné.'
-        : proxyUrl()
-          ? 'Načítám pořadí…'
-          : 'Pořadí se načte při dalším stažení přes GitHub (do 10 minut).';
+        : 'Načítám pořadí…';
     html = `${headHtml(t, tnr, true)}<div class="empty-state"><span>${why}</span></div>`;
   } else if (t?.pairings?.length || t?.matches?.length) {
     html = `${headHtml(t, tnr)}<div class="body"><div class="scroller">${t.kind === 'team' ? teamTable(t) : individualTable(t)}</div></div>`;
     table = true;
-  } else if (!data && !liveOk && !liveError) {
-    html = `<div class="empty-state"><span>Načítám los…</span></div>`;
   } else if (t?.error) {
-    html = headHtml(t, tnr) + frameHtml(tnr, `Los se nepodařilo stáhnout (${esc(t.error)}).`);
+    html = `${headHtml(t, tnr)}<div class="empty-state"><strong>Los se nepodařilo načíst</strong>
+      <span>${esc(t.error)}</span><span>Zkouší se znovu každých 30 s.</span></div>`;
   } else {
-    html = frameHtml(tnr, proxyUrl() ? 'Načítám los…' : 'Tento turnaj se zatím nestahuje.');
+    html = '<div class="empty-state"><span>Načítám los…</span></div>';
   }
   const prev = panelState.get(el);
   const key = `${columns}|${html}`;
   if (prev?.key === key) return;
   el.innerHTML = html;
-  panelState.set(el, { key, table, variants: variants ?? [html] });
+  // po překreslení stejného kola posouvání pokračuje, jinak by se konec dlouhého losu nikdy neukázal
+  const id = `${tnr}|${view}|${t?.round}`;
+  panelState.set(el, { key, id, table, variants: variants ?? [html], scrolled: prev?.id === id ? prev.scrolled : 0 });
   fitTitle(el);
   if (table) {
     layoutPanel(el);
@@ -281,10 +242,10 @@ function renderPanel(el, tnr, view) {
   }
 }
 
-/** Co je v kterém panelu: los/pořadí dvou turnajů, nebo los a pořadí jednoho (levého) turnaje. */
+/** Co je v kterém panelu: los/pořadí dvou turnajů, nebo los a pořadí jednoho turnaje (levého, je-li zadaný). */
 function panels() {
   const { vlevo, vpravo } = chosen();
-  if (view === 'oba') return [[vlevo, 'los'], [vlevo, 'poradi']];
+  if (view === 'oba') return [[vlevo || vpravo, 'los'], [vlevo || vpravo, 'poradi']];
   return [[vlevo, view], [vpravo, view]];
 }
 
@@ -307,21 +268,10 @@ const hhmmss = (d) => d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '
 
 function renderStatus() {
   const s = [];
-  if (proxyUrl()) {
-    if (liveOk) s.push(`Živě z chess-results · obnoveno v ${hhmmss(liveOk)}`);
-    if (liveError) s.push(`<span class="bad">⚠ ${esc(liveError)}</span>`);
-    if (liveOk && Date.now() - liveOk > 3 * REFRESH_MS) s.push('<span class="warn">⚠ los se delší dobu neobnovil</span>');
-    $('status').innerHTML = s.join(' · ') || 'Načítám los…';
-    return;
-  }
-  if (data?.generated) {
-    const gen = new Date(data.generated);
-    const age = Math.round((Date.now() - gen) / 60000);
-    const txt = `Los stažen přes GitHub v ${hhmm(gen)}`;
-    s.push(age > STALE_MIN ? `<span class="warn">⚠ ${txt} (před ${age} min)</span>` : txt);
-  }
-  if (lastError) s.push(`<span class="bad">⚠ nelze načíst data${lastOk ? `, naposledy v ${hhmm(lastOk)}` : ''}</span>`);
-  $('status').innerHTML = s.join(' · ');
+  if (liveOk) s.push(`Živě z chess-results · obnoveno v ${hhmmss(liveOk)}`);
+  if (liveError) s.push(`<span class="bad">⚠ ${esc(liveError)}</span>`);
+  if (liveOk && Date.now() - liveOk > 3 * REFRESH_MS) s.push('<span class="warn">⚠ los se delší dobu neobnovil</span>');
+  $('status').innerHTML = s.join(' · ') || 'Načítám los…';
 }
 
 // ---------- přizpůsobení velikosti ----------
@@ -529,9 +479,11 @@ function startScroll(panel, scroller, distance) {
   scrolls.set(panel, s);
   const travel = (distance / SCROLL_PX_S) * 1000;
   const cycle = SCROLL_PAUSE_MS + travel + SCROLL_PAUSE_MS + 600;
-  const t0 = performance.now();
+  const st = panelState.get(panel);
+  const t0 = performance.now() - st.scrolled;
   const step = (now) => {
-    const t = (now - t0) % cycle;
+    const t = Math.max(0, now - t0) % cycle;
+    st.scrolled = t;
     let y;
     if (t < SCROLL_PAUSE_MS) y = 0;
     else if (t < SCROLL_PAUSE_MS + travel) y = ((t - SCROLL_PAUSE_MS) / travel) * distance;
@@ -553,28 +505,10 @@ window.addEventListener('resize', () => {
 
 // ---------- data ----------
 
-async function loadGithub() {
-  try {
-    const sep = DATA_URL.includes('?') ? '&' : '?';
-    const res = await fetch(`${DATA_URL}${sep}t=${Math.floor(Date.now() / 30000)}`, { cache: 'no-store' });
-    if (res.status === 404) throw new Error('data zatím nejsou (úloha Dashboard ještě neběžela)');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
-    lastOk = new Date();
-    lastError = null;
-    if (text !== lastJson) {
-      lastJson = text;
-      data = JSON.parse(text);
-    }
-  } catch (e) {
-    lastError = e.message;
-    if (!data) data = { tournaments: {} };
-  }
-}
-
 const parser = new DOMParser();
 async function getDoc(url) {
   const proxy = proxyUrl();
+  if (!proxy) throw new Error('není nastavený prostředník (⚙ Turnaje)');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20_000);
   try {
@@ -644,24 +578,13 @@ function load() {
   // jedno načítání naráz; pomalý chess-results nesmí vrstvit požadavky
   loading ??= (async () => {
     try {
-      if (proxyUrl()) {
-        await loadLive();
-        // GitHub jen jako záloha, když živé načítání nejde
-        if (liveError && !data) await loadGithub();
-      } else {
-        await loadGithub();
-      }
+      await loadLive();
       render();
     } finally {
       loading = null;
     }
   })();
   return loading;
-}
-
-// vložené stránky chess-results (turnaj bez dat) se obnovují stejně často
-function refreshFrames() {
-  for (const f of document.querySelectorAll('.frame-wrap iframe')) f.src = f.src;
 }
 
 // ---------- hodiny, celá obrazovka, nečinnost ----------
@@ -747,9 +670,7 @@ let startMode = false;
 
 function openSettings(start = false) {
   startMode = start === true;
-  const c = startMode
-    ? { vlevo: pick('vlevo', false), vpravo: pick('vpravo', false) }
-    : chosen();
+  const c = startMode ? { vlevo: pick('vlevo'), vpravo: pick('vpravo') } : chosen();
   $('inL').value = c.vlevo || '';
   $('inR').value = c.vpravo || '';
   $('settingsTitle').textContent = startMode ? 'Které turnaje zobrazit?' : 'Turnaje na dashboardu';
@@ -764,9 +685,7 @@ function openSettings(start = false) {
   $('inProxy').placeholder = cfg.proxy ? `výchozí: ${cfg.proxy}` : 'https://neco.workers.dev';
   $('settingsNote').innerHTML = proxyUrl()
     ? 'Živé načítání je zapnuté: los se načítá přímo z chess-results každých 30 sekund, pro jakýkoli turnaj.'
-    : `Bez prostředníka se přehledně ukazují jen turnaje, které stahuje úloha na GitHubu
-      (<a href="${WORKFLOW_URL}" target="_blank" rel="noopener">Actions → Dashboard → Run workflow</a>, asi po 10 minutách).
-      Ostatní se ukážou jako stránka chess-results. Jak prostředníka zřídit, je v README repozitáře.`;
+    : 'Bez prostředníka se los nenačte. Jak ho zřídit, je v README repozitáře.';
   $('settings').showModal();
   if (startMode && !$('inL').value) $('inL').focus();
 }
@@ -779,16 +698,13 @@ $('settings').addEventListener('cancel', (e) => {
 function start() {
   if (started) return;
   started = true;
+  keepAwake();
   render();
   load();
   // načítá se jen na viditelné stránce: záložka na pozadí ani minimalizované okno nic nestahují
   setInterval(() => document.visibilityState === 'visible' && load(), REFRESH_MS);
-  setInterval(() => document.visibilityState === 'visible' && refreshFrames(), REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      load();
-      refreshFrames();
-    }
+    if (document.visibilityState === 'visible') load();
   });
 }
 
@@ -826,7 +742,6 @@ $('settingsForm').addEventListener('submit', (e) => {
     return;
   }
   store.set('proxy', proxy);
-  params.delete('proxy');
   columns = $('selColumns').value;
   store.set('columns', columns === 'auto' ? '' : columns);
   params.delete('sloupce');
@@ -856,10 +771,6 @@ async function init() {
   for (const k of ['vlevo', 'vpravo']) {
     const n = parseTournamentInput(params.get(k) || '');
     if (n) store.set(k, n);
-  }
-  if (params.has('proxy')) {
-    params.delete('proxy');
-    history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
   }
   if (/^(ne|no|0)$/i.test(params.get('start') || '')) start();
   else {

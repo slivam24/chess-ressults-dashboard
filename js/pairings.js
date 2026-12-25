@@ -1,4 +1,4 @@
-// Los aktuálního kola z chess-results.com. Běží v prohlížeči i v Node (linkedom),
+// Los aktuálního kola z chess-results.com. Běží v prohlížeči i v testech v Node (linkedom),
 // proto pracuje jen s obecným DOM.
 //
 // Podoba stránek:
@@ -327,7 +327,6 @@ export const teamRoundUrl = (tnr, rd) => `https://chess-results.com/tnr${tnr}.as
 /** Pořadí po kole rd (art=1&rd=6 → „Pořadí po 6 kole“); bez rd chess-results ukáže průběžný stav. */
 export const standingsUrl = (tnr, team, rd) =>
   `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${team ? 46 : 1}${rd ? `&rd=${rd}` : ''}&turdet=NO&zeilen=0`;
-export const publicUrl = (tnr) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=2`;
 
 /** Číslo turnaje z čísla nebo odkazu na kteroukoli stránku turnaje. */
 export function parseTournamentInput(raw) {
@@ -339,40 +338,21 @@ export function parseTournamentInput(raw) {
 
 /**
  * Stáhne a přečte los aktuálního kola jednoho turnaje.
- * getDoc(url) vrací Promise s dokumentem stránky (v Node přes linkedom, v prohlížeči přes DOMParser),
- * takže stejný postup používá úloha na GitHubu i stránka při živém načítání.
+ * getDoc(url) vrací Promise s dokumentem stránky (v testech přes linkedom, v prohlížeči přes DOMParser).
  */
-export async function loadTournament(tnr, getDoc, { pause = () => Promise.resolve(), standings = false } = {}) {
+export async function loadTournament(tnr, getDoc) {
   const doc = await getDoc(individualUrl(tnr));
   const base = { tnr, title: pageTitle(doc), rounds: totalRounds(doc) };
   const team = isTeamTournament(doc);
-  let t;
   if (team) {
     const rd = Math.max(...roundLinks(doc, 3));
-    await pause();
     const round = parseTeamRound(await getDoc(teamRoundUrl(tnr, rd)));
     if (!round) throw new Error(`v ${rd}. kole nejsou zápasy`);
-    t = { ...base, kind: 'team', round: round.round ?? rd, date: round.date, time: round.time, matches: round.matches };
-  } else {
-    const round = parseIndividualRound(doc);
-    if (!round) throw new Error('na stránce není los kola (turnaj možná ještě není vylosovaný)');
-    t = { ...base, kind: 'individual', round: round.round, date: round.date, time: round.time, pairings: round.pairings };
+    return { ...base, kind: 'team', round: round.round ?? rd, date: round.date, time: round.time, matches: round.matches };
   }
-  if (standings) {
-    const rd = completedRound(t);
-    t.standingsRound = rd;
-    if (rd < 1) {
-      t.standings = null; // pořadí bude až po dohrání 1. kola
-    } else {
-      await pause();
-      try {
-        t.standings = await loadStandings(tnr, team, rd, getDoc);
-      } catch (e) {
-        t.standingsError = e.message;
-      }
-    }
-  }
-  return t;
+  const round = parseIndividualRound(doc);
+  if (!round) throw new Error('na stránce není los kola (turnaj možná ještě není vylosovaný)');
+  return { ...base, kind: 'individual', round: round.round, date: round.date, time: round.time, pairings: round.pairings };
 }
 
 /**

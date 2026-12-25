@@ -34,8 +34,7 @@ Stačí číslo turnaje, nebo odkaz na kteroukoli jeho stránku na chess-results
 
 - Na dashboardu tlačítko **⚙ Turnaje** (klávesa **S**), nebo adresa `?vlevo=1529674&vpravo=1529675`.
   Prohlížeč si turnaje zapamatuje, příště stačí otevřít stránku bez parametrů.
-- Výchozí turnaje pro všechny jsou v `scripts/dashboard.json` (jdou změnit i přes
-  **Actions → Dashboard → Run workflow**).
+- Výchozí turnaje pro všechny jsou v `scripts/dashboard.json`. Použijí se, jen když není zadaný ani jeden turnaj.
 
 U turnaje jednotlivců se ukazuje nejnovější kolo, které je opravdu vylosované (kola dopředu
 zveřejněná jen s nenasazenými hráči se přeskočí), u turnaje družstev nejvyšší zveřejněné kolo.
@@ -81,11 +80,8 @@ dohraném kole (a pak jednou za 5 minut kvůli případným opravám výsledků)
   Pořadí (když je zobrazené) jen po dohrání kola a pak jednou za 5 minut.
   Záložka na pozadí nebo minimalizované okno nestahuje nic; po návratu se los hned obnoví.
   Když stránku nikdo nemá otevřenou, chess-results ani Cloudflare nic nedostávají.
-- **Úloha na GitHubu** (`.github/workflows/dashboard.yml`) je jen záloha pro případ, že prostředník nejde:
-  stáhne los turnajů ze `scripts/dashboard.json` do větve `dashboard-data`. Spouští se jen po změně
-  `scripts/dashboard.json` nebo ručně (**Actions → Dashboard → Run workflow**), pravidelné spouštění je vypnuté
-  (jak ho vrátit, je popsané v souboru úlohy). `"aktivni": false` ji vypne úplně.
-- Turnaj, pro který nejsou data, se ukáže jako vložená stránka chess-results (obnovuje se každých 30 s).
+- Když načtení selže, zůstane na obrazovce poslední načtený los s upozorněním; když ještě žádný není, ukáže se chyba.
+  Zkouší se to znovu každých 30 s.
 
 ## Nasazení (GitHub Pages)
 
@@ -96,9 +92,8 @@ složka `/ (root)`.
 
 ```bash
 npm install
-npm test                                               # parser losu na uložených stránkách
-node scripts/fetch_dashboard.mjs --out dashboard.json  # stáhne los turnajů ze scripts/dashboard.json
-npm run serve                                          # http://localhost:8080/?data=dashboard.json
+npm test         # parser losu na uložených stránkách
+npm run serve    # http://localhost:8080/
 ```
 
 Stránka se nesestavuje a v prohlížeči nemá žádné závislosti: čisté HTML, CSS a JavaScript (moduly).

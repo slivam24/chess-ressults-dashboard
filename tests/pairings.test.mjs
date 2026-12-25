@@ -15,6 +15,7 @@ import {
   completedRound,
   standingsUrl,
   loadTournament,
+  loadStandings,
 } from '../js/pairings.js';
 
 const load = (f) => parseHTML(fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8')).document;
@@ -154,19 +155,19 @@ test('adresa pořadí po kole', () => {
   assert.doesNotMatch(standingsUrl(1529674, false), /rd=/);
 });
 
-test('pořadí se stahuje po posledním dohraném kole, před 1. dohraným kolem vůbec', async () => {
+test('los a pořadí po posledním dohraném kole', async () => {
   const urls = [];
-  const getDoc = (pages) => async (url) => {
+  const getDoc = async (url) => {
     urls.push(url);
-    return load(/art=1\b/.test(url) ? 'standings-individual.html' : pages);
+    return load(/art=1\b/.test(url) ? 'standings-individual.html' : 'pairings-individual.html');
   };
-  const t = await loadTournament(1, getDoc('pairings-individual.html'), { standings: true });
-  assert.equal(t.standingsRound, 3);
+  const t = await loadTournament(1, getDoc);
+  assert.equal(t.round, 4);
+  const st = await loadStandings(1, false, completedRound(t), getDoc);
   assert.match(urls.at(-1), /art=1&rd=3&/);
-  assert.equal(t.standings.after, 6); // nadpis stránky má přednost
+  assert.equal(st.after, 6); // nadpis stránky má přednost
 
-  // 1. kolo bez výsledků: druhý požadavek se vůbec nepošle
-  urls.length = 0;
+  // 1. kolo bez výsledků: žádné kolo ještě není dohrané
   const doc = load('pairings-individual.html');
   const h3 = [...doc.querySelectorAll('h3')].find((h) => h.textContent.startsWith('4. Kolo'));
   h3.textContent = '1. Kolo Datum kola 2026/11/14 Hodina 9:00';
@@ -174,9 +175,7 @@ test('pořadí se stahuje po posledním dohraném kole, před 1. dohraným kolem
     const res = tr.children[6]; // sloupec Výsledek
     if (res && /\d\s*-\s*\d|½/.test(res.textContent)) res.textContent = '';
   }
-  const t2 = await loadTournament(1, async (url) => (urls.push(url), /art=1\b/.test(url) ? load('standings-individual.html') : doc), { standings: true });
+  const t2 = await loadTournament(1, async () => doc);
   assert.equal(t2.round, 1);
-  assert.equal(t2.standingsRound, 0);
-  assert.equal(t2.standings, null);
-  assert.equal(urls.length, 1);
+  assert.equal(completedRound(t2), 0);
 });
