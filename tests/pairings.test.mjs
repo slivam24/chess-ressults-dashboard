@@ -7,6 +7,7 @@ import {
   parseTeamRound,
   parseRoundHeading,
   parseTournamentInput,
+  chooseTournaments,
   isTeamTournament,
   roundLinks,
   totalRounds,
@@ -59,13 +60,39 @@ test('turnaj družstev: přehled a zápasy kola', () => {
   assert.equal(r.matches.length, 6);
   assert.deepEqual(r.matches[0], {
     board: 1,
-    home: { name: 'Duras Ústí nad Labem "A"', nr: 12 },
-    away: { name: 'ŠK Louny "A"', nr: 7 },
+    home: { name: 'Duras Ústí nad Labem "A"' },
+    away: { name: 'ŠK Louny "A"' },
     result: '5½ : 2½',
     boards: 8,
     played: 8,
   });
   assert.equal(r.matches[2].result, '4 : 4');
+});
+
+test('družstva: sloupec navíc za ratingem (např. tnr1508693)', () => {
+  const doc = load('pairings-team-round.html');
+  const expected = parseTeamRound(doc);
+  for (const tr of doc.querySelectorAll('table.CRs1 tr')) {
+    const dash = [...tr.children].find((c, i) => i > 2 && c.textContent.trim() === '-');
+    if (!dash) continue;
+    for (const before of [dash, tr.lastElementChild]) {
+      const td = doc.createElement('td');
+      td.textContent = 'Z';
+      tr.insertBefore(td, before);
+    }
+  }
+  assert.deepEqual(parseTeamRound(doc), expected);
+  // písmeno ze sloupce navíc není výsledek partie
+  const row = [...doc.querySelectorAll('tr')].find((tr) => tr.firstElementChild?.textContent.trim() === '3.2');
+  row.lastElementChild.textContent = '';
+  assert.equal(parseTeamRound(doc).matches[2].played, 7);
+});
+
+test('výchozí turnaje, jen když není zadaný ani jeden', () => {
+  const defaults = { vlevo: 1, vpravo: 2 };
+  assert.deepEqual(chooseTournaments({ vlevo: 5, vpravo: null }, defaults), { vlevo: 5, vpravo: null });
+  assert.deepEqual(chooseTournaments({ vlevo: null, vpravo: 6 }, defaults), { vlevo: null, vpravo: 6 });
+  assert.deepEqual(chooseTournaments({ vlevo: null, vpravo: null }, defaults), defaults);
 });
 
 test('nadpis kola', () => {
