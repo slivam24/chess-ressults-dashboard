@@ -268,7 +268,7 @@ export function parseStandings(doc) {
   const isTb = (t) => /^(?:ph|tb|wtg|fw|bh|sb)\s*\d{1,2}$/i.test(t);
   let after = null;
   for (const h of doc.querySelectorAll('h2, h3')) {
-    const m = /(?:pořadí|ranking|rangliste|stand)\D{0,20}(\d{1,2})/i.exec(text(h));
+    const m = /pořadí po (\d{1,2})\b/i.exec(text(h));
     if (m) {
       after = Number(m[1]);
       break;
@@ -324,7 +324,7 @@ export function completedRound(t) {
     const withBoards = all.filter((m) => m.boards > 0);
     done = withBoards.length
       ? withBoards.every((m) => m.played >= m.boards)
-      : all.length > 0 && all.every((m) => m.result); // data bez šachovnic (starší formát)
+      : all.length > 0 && all.every((m) => m.result); // stránka bez šachovnic, jen se skóre zápasů
   } else {
     const games = (t.pairings || []).filter((g) => !g.black?.bye);
     done = games.length > 0 && games.every((g) => g.result);
@@ -335,9 +335,9 @@ export function completedRound(t) {
 /** Adresy stránek. turdet=YES přidá hlavičku turnaje (počet kol). */
 export const individualUrl = (tnr) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=2&turdet=YES&zeilen=0`;
 export const teamRoundUrl = (tnr, rd) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=3&rd=${rd}&turdet=NO&zeilen=0`;
-/** Pořadí po kole rd (art=1&rd=6 → „Pořadí po 6 kole“); bez rd chess-results ukáže průběžný stav. */
+/** Pořadí po kole rd (art=1&rd=6 → „Pořadí po 6 kole“). */
 export const standingsUrl = (tnr, team, rd) =>
-  `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${team ? 46 : 1}${rd ? `&rd=${rd}` : ''}&turdet=NO&zeilen=0`;
+  `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${team ? 46 : 1}&rd=${rd}&turdet=NO&zeilen=0`;
 
 /** Číslo turnaje z čísla nebo odkazu na kteroukoli stránku turnaje. */
 export function parseTournamentInput(raw) {

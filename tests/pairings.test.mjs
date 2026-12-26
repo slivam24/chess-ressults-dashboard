@@ -128,6 +128,12 @@ test('pořadí turnaje jednotlivců', () => {
   assert.ok(st.rows.length > 20);
 });
 
+test('pořadí: číslo v názvu turnaje není kolo', () => {
+  const doc = load('standings-individual.html');
+  doc.querySelector('h2').textContent = 'Standard Open 2026';
+  assert.equal(parseStandings(doc).after, 6);
+});
+
 test('pořadí turnaje družstev', () => {
   const st = parseStandings(load('standings-team.html'));
   assert.deepEqual(st.columns, ['PH 1', 'PH 2', 'PH 3']);
@@ -199,7 +205,6 @@ test('dohrané kolo: družstva podle šachovnic', () => {
 test('adresa pořadí po kole', () => {
   assert.match(standingsUrl(1529674, false, 6), /tnr1529674\.aspx\?lan=5&art=1&rd=6&/);
   assert.match(standingsUrl(1529674, true, 3), /art=46&rd=3&/);
-  assert.doesNotMatch(standingsUrl(1529674, false), /rd=/);
 });
 
 test('los a pořadí po posledním dohraném kole', async () => {
