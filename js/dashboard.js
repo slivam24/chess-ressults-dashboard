@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, roundDone, winner } from './pairings.js?v=20';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, roundDone, winner } from './pairings.js?v=21';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po vylosování nebo dohrání kola,
@@ -60,13 +60,15 @@ const ZOOM_STEP = 1.15;
 // pořadí ve dvou sloupcích: auto (když to dovolí větší písmo), '2' vždy, '1' nikdy
 let columns = ['1', '2'].includes(params.get('sloupce')) ? params.get('sloupce') : store.get('columns') || 'auto';
 
-// turnaj: z adresy, nebo naposledy zadaný v tomto prohlížeči
-const pick = (key) => parseTournamentInput(params.get(key) || '') || parseTournamentInput(store.get(key));
-const chosen = () =>
-  chooseTournaments(
-    { vlevo: pick('vlevo'), vpravo: pick('vpravo') },
-    { vlevo: parseTournamentInput(cfg.vlevo), vpravo: parseTournamentInput(cfg.vpravo) },
-  );
+// turnaje: z adresy, jinak naposledy zadané v tomto prohlížeči, jinak výchozí
+const pair = (get) => ({ vlevo: parseTournamentInput(get('vlevo')), vpravo: parseTournamentInput(get('vpravo')) });
+const fromUrl = () => pair((k) => params.get(k));
+const entered = () => chooseTournaments(fromUrl(), pair(store.get));
+const chosen = () => chooseTournaments(entered(), pair((k) => cfg[k]));
+const updateUrl = () => {
+  const q = String(params);
+  history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}`);
+};
 
 // ---------- pomocné ----------
 
@@ -113,7 +115,7 @@ function playerHtml(p, side) {
   const line =
     side === 'w'
       ? `<span class="nb">${piece}${ttl}<span class="name">${words[0]}</span></span> <span class="name">${words.slice(1).join(' ')}</span>`
-      : `${ttl}<span class="name">${words.slice(0, -1).join(' ')}</span> <span class="nb"><span class="name">${words.at(-1)}</span>${piece}</span>`;
+      : `${ttl}<span class="name">${words.slice(0, -1).join(' ')}</span> <span class="nb"><span class="name">${words[words.length - 1]}</span>${piece}</span>`;
   return `<div class="pc"><span class="line">${line}</span>${meta}</div>`;
 }
 
@@ -174,7 +176,9 @@ function standingsTable(t, list = t.standings.rows, max = 4) {
       </tr>`;
     })
     .join('');
-  const colgroup = `<colgroup><col class="c-bd"><col>${st.columns.map(() => '<col class="c-num">').join('')}</colgroup>`;
+  // šířka podle nejdelší hodnoty v celém pořadí (½ je široká jako dva znaky)
+  const width = (j) => Math.max(3.4, 0.9 + 0.62 * Math.max(...t.standings.rows.map((r) => r.values[j].replace('½', ',5').length)));
+  const colgroup = `<colgroup><col class="c-bd"><col>${cols.map((j) => `<col style="width:${width(j)}em">`).join('')}</colgroup>`;
   return `<table class="pairs stand">${colgroup}<thead><tr><th></th><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -502,23 +506,27 @@ window.addEventListener('resize', () => {
 
 // ---------- data ----------
 
+// AbortSignal.timeout starší prohlížeče v televizích neznají
+async function fetchText(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  try {
+    const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`prostředník vrátil HTTP ${res.status}`);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const parser = new DOMParser();
 async function getDoc(url) {
   const proxy = proxyUrl();
   if (!proxy) throw new Error('není nastavený prostředník (⚙ Turnaje)');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
   try {
-    const res = await fetch(`${proxy}${proxy.includes('?') ? '&' : '?'}url=${encodeURIComponent(url)}`, {
-      cache: 'no-store',
-      signal: ctrl.signal,
-    });
-    if (!res.ok) throw new Error(`prostředník vrátil HTTP ${res.status}`);
-    return parser.parseFromString(await res.text(), 'text/html');
+    return parser.parseFromString(await fetchText(`${proxy}${proxy.includes('?') ? '&' : '?'}url=${encodeURIComponent(url)}`), 'text/html');
   } catch (e) {
     throw new Error(e.name === 'AbortError' ? 'chess-results neodpověděl do 20 s' : e.message === 'Failed to fetch' ? 'prostředník nedostupný (zkontroluj adresu a internet)' : e.message);
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -547,9 +555,7 @@ async function addStandings(t) {
 
 async function loadConfig() {
   try {
-    const res = await fetch(`scripts/dashboard.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return;
-    cfg = await res.json();
+    cfg = JSON.parse(await fetchText(`scripts/dashboard.json?t=${Date.now()}`));
     cfgLoaded = true;
   } catch {
     /* zkusí se znovu při dalším načítání losu */
@@ -565,9 +571,13 @@ async function loadLive() {
   for (const tnr of ids) {
     try {
       const t = await loadTournament(tnr, getDoc);
-      if (needStandings(tnr)) await addStandings(t);
-      live[tnr] = t;
+      // los se ukáže hned, pomalé pořadí ho nezdrží; do stažení nového zůstává předchozí
+      live[tnr] = Object.assign(t, standingsCache[tnr]?.value);
       liveOk = new Date();
+      if (needStandings(tnr)) {
+        render();
+        await addStandings(t);
+      }
     } catch (e) {
       err = `turnaj ${tnr}: ${e.message}`;
       live[tnr] = live[tnr]?.pairings || live[tnr]?.matches ? { ...live[tnr], error: e.message } : { tnr, error: e.message };
@@ -649,7 +659,10 @@ active();
 document.addEventListener('keydown', (e) => {
   if ($('settings').open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'f' || e.key === 'F') toggleFull();
-  if (e.key === 's' || e.key === 'S') openSettings();
+  if (e.key === 's' || e.key === 'S') {
+    e.preventDefault(); // jinak by se písmeno zapsalo do prvního políčka
+    openSettings();
+  }
   if (e.key === 'p' || e.key === 'P') setView(view === 'poradi' ? 'los' : 'poradi');
   if (e.key === 'l' || e.key === 'L') setView('los');
   if (e.key === 'o' || e.key === 'O') setView('oba');
@@ -680,7 +693,7 @@ let startMode = false;
 
 function openSettings(start = false) {
   startMode = start === true;
-  const c = startMode ? { vlevo: pick('vlevo'), vpravo: pick('vpravo') } : chosen();
+  const c = startMode ? entered() : chosen();
   $('inL').value = c.vlevo || '';
   $('inR').value = c.vpravo || '';
   $('settingsTitle').textContent = startMode ? 'Které turnaje zobrazit?' : 'Turnaje na dashboardu';
@@ -725,7 +738,7 @@ $('btnDefault').addEventListener('click', () => {
   params.delete('vpravo');
   store.set('vlevo', '');
   store.set('vpravo', '');
-  history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+  updateUrl();
   $('settings').close();
   if (!started) start();
   else {
@@ -762,7 +775,7 @@ $('settingsForm').addEventListener('submit', (e) => {
   nr ? params.set('vpravo', nr) : params.delete('vpravo');
   store.set('vlevo', nl);
   store.set('vpravo', nr);
-  history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+  updateUrl();
   // celou obrazovku jde zapnout jen přímo po kliknutí, proto hned tady
   if (e.submitter?.id === 'btnApplyFull' && !isFull()) toggleFull();
   startMode = false;
@@ -776,10 +789,9 @@ $('settingsForm').addEventListener('submit', (e) => {
 async function init() {
   await loadConfig();
   // turnaje z adresy si prohlížeč zapamatuje, příště stačí otevřít stránku bez parametrů
-  for (const k of ['vlevo', 'vpravo']) {
-    const n = parseTournamentInput(params.get(k) || '');
-    if (n) store.set(k, n);
-  }
+  const { vlevo, vpravo } = entered();
+  store.set('vlevo', vlevo);
+  store.set('vpravo', vpravo);
   if (/^(ne|no|0)$/i.test(params.get('start') || '')) start();
   else {
     renderWaiting();

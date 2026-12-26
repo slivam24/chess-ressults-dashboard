@@ -35,6 +35,7 @@ Stačí číslo turnaje, nebo odkaz na kteroukoli jeho stránku na chess-results
 
 - Na dashboardu tlačítko **⚙ Turnaje** (klávesa **S**), nebo adresa `?vlevo=1529674&vpravo=1529675`.
   Prohlížeč si turnaje zapamatuje, příště stačí otevřít stránku bez parametrů.
+  Když je v adrese jen jeden turnaj, ukáže se jen ten.
 - Výchozí turnaje pro všechny jsou v `scripts/dashboard.json`. Použijí se, jen když není zadaný ani jeden turnaj.
 
 U turnaje jednotlivců se ukazuje nejnovější kolo, které je opravdu vylosované (kola dopředu

@@ -231,7 +231,7 @@ export function parseTeamRound(doc) {
         const dash = t.findIndex((x, i) => i > 2 && x === '-');
         const m = matches[matches.length - 1];
         m.boards++;
-        if (dash >= 0 && normResult(t.at(-1))) m.played++;
+        if (dash >= 0 && normResult(t[t.length - 1])) m.played++;
         continue;
       }
       if (c.length < 7 || !isTeamHeader(t[0])) continue;
@@ -245,7 +245,7 @@ export function parseTeamRound(doc) {
         board: matches.length + 1,
         home: { name: home },
         away: { name: away },
-        result: t.at(-1).replace(/^[-:]$/, '').replace(/\s*:\s*/, ' : '),
+        result: t[t.length - 1].replace(/^[-:]$/, '').replace(/\s*:\s*/, ' : '),
         boards: 0, // šachovnic pod zápasem
         played: 0, // z toho se zadaným výsledkem
       });
@@ -360,8 +360,8 @@ export function parseTournamentInput(raw) {
   return m ? Number(m[1]) : null;
 }
 
-/** Zadané turnaje; výchozí jen když není zadaný ani jeden (vedle zadaného nesmí naskočit cizí turnaj). */
-export const chooseTournaments = (own, defaults) => (own.vlevo || own.vpravo ? own : defaults);
+/** Turnaje z prvního zdroje, kde je zadaný aspoň jeden; zdroje se nemíchají, aby vedle zadaného nenaskočil cizí turnaj. */
+export const chooseTournaments = (...sources) => sources.find((s) => s.vlevo || s.vpravo) ?? { vlevo: null, vpravo: null };
 
 /**
  * Stáhne a přečte los aktuálního kola jednoho turnaje.
