@@ -88,7 +88,11 @@ test('dlouhý los nezkracuje jména a tlačítka se vejdou do lišty', { skip: !
     if (browser.kill()) await exited;
     server.closeAllConnections();
     server.close();
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      /* procesy Chromu ještě dobíhají a zapisují; zbytek dočasné složky smaže systém */
+    }
   });
   const failed = once(browser, 'error').then(([e]) => Promise.reject(e));
   assert.deepEqual(await Promise.race([result, failed]), {
