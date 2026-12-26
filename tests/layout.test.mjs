@@ -22,7 +22,7 @@ const PAIRINGS = `<h2>Test</h2><h3>4. Kolo</h3><table class="CRs1">
   ${Array.from({ length: 100 }, (_, i) => `<tr><td>${i + 1}</td><td></td><td>${NAMES[i % 7]}</td><td>1500</td><td>2</td><td>1 - 0</td><td>2</td><td></td><td>${NAMES[(i * 3 + 1) % 7]}</td><td>1400</td></tr>`).join('')}
 </table>`;
 
-// běží v prohlížeči: počká, až se los rozmístí, a spočítá jména, která přečnívají svůj řádek
+// běží v prohlížeči: počká, až se los rozmístí, a spočítá jména, která přečnívají svůj řádek, a tlačítka mimo lištu
 async function measure() {
   const out = {};
   for (const f of document.querySelectorAll('iframe')) {
@@ -36,14 +36,19 @@ async function measure() {
         return kr.right > r.right + 0.5 || kr.left < r.left - 0.5;
       });
     });
-    out[f.width] = { lines: lines.length, cut: cut.length };
+    const bar = doc.querySelector('#bar').getBoundingClientRect();
+    const outside = [...doc.querySelectorAll('#bar button')].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.top < bar.top || r.bottom > bar.bottom || r.left < bar.left || r.right > bar.right;
+    });
+    out[f.width] = { lines: lines.length, cut: cut.length, buttonsOutside: outside.length };
   }
   await fetch('/result', { method: 'POST', body: JSON.stringify(out) });
 }
-const HARNESS = `<!doctype html>${[375, 1024, 1366].map((w) => `<iframe width="${w}" height="768" src="/index.html?start=ne&vlevo=${1000 + w}"></iframe>`).join('')}
+const HARNESS = `<!doctype html>${[375, 701, 901, 1024, 1366].map((w) => `<iframe width="${w}" height="768" src="/index.html?start=ne&vlevo=${1000 + w}"></iframe>`).join('')}
 <script>onload = ${measure}</script>`;
 
-test('dlouhý los nezkracuje jména', { skip: !chrome && !process.env.CI && 'chybí Chrome', timeout: 60_000 }, async (t) => {
+test('dlouhý los nezkracuje jména a tlačítka se vejdou do lišty', { skip: !chrome && !process.env.CI && 'chybí Chrome', timeout: 60_000 }, async (t) => {
   assert.ok(chrome, 'chybí Chrome');
   const root = new URL('../', import.meta.url);
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -87,8 +92,10 @@ test('dlouhý los nezkracuje jména', { skip: !chrome && !process.env.CI && 'chy
   });
   const failed = once(browser, 'error').then(([e]) => Promise.reject(e));
   assert.deepEqual(await Promise.race([result, failed]), {
-    375: { lines: 200, cut: 0 },
-    1024: { lines: 200, cut: 0 },
-    1366: { lines: 200, cut: 0 },
+    375: { lines: 200, cut: 0, buttonsOutside: 0 },
+    701: { lines: 200, cut: 0, buttonsOutside: 0 },
+    901: { lines: 200, cut: 0, buttonsOutside: 0 },
+    1024: { lines: 200, cut: 0, buttonsOutside: 0 },
+    1366: { lines: 200, cut: 0, buttonsOutside: 0 },
   });
 });

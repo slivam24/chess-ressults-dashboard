@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=18';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=19';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,

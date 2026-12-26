@@ -277,18 +277,22 @@ table.pairs {
 .settings .grow { flex: 1; }
 .primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 700; }
 
+/* tablet a menší: menší tlačítka, ať se vejdou do lišty */
+@media (max-width: 900px) {
+  .tools button { padding: 0.3rem 0.5rem; font-size: 0.85rem; white-space: nowrap; }
+  #btnZoomAuto { display: none; }
+  /* slovo delší než celý řádek se rozdělí, kolečko barvy zůstane u něj */
+  .pairs.nometa.wrap .line { overflow-wrap: anywhere; }
+  .pairs.nometa.wrap .nb { display: inline-block; max-width: 100%; white-space: normal; word-break: break-all; }
+}
+
 /* úzké obrazovky: panely pod sebou */
 @media (max-width: 700px) {
   html, body { overflow: auto; }
   .boards { grid-template-columns: 1fr; height: auto; }
   .panel { min-height: 70vh; }
   .panel + .panel { border-left: 0; border-top: 2px solid var(--line); }
-  .bar { padding: 0 16px; }
-  .tools button { padding: 0.3rem 0.5rem; font-size: 0.85rem; }
+  .bar { height: auto; min-height: var(--bar-h); padding: 0.4rem 16px; }
   .tools { flex-wrap: wrap; justify-content: flex-end; }
-  #btnZoomAuto { display: none; }
   .status { display: none; }
-  /* slovo delší než celý řádek se rozdělí, kolečko barvy zůstane u něj */
-  .pairs.nometa.wrap .line { overflow-wrap: anywhere; }
-  .pairs.nometa.wrap .nb { display: inline-block; max-width: 100%; white-space: normal; word-break: break-all; }
 }
