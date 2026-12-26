@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=18';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=19';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -316,7 +316,7 @@ function fit(panel) {
   };
   const setLayout = (l) => {
     for (const t of tables) {
-      t.classList.remove('stack', 'wrap', 'nometa');
+      t.classList.remove('stack', 'wrap', 'nometa', 'split');
       if (l) t.classList.add(...l.split(' '));
     }
   };
@@ -340,7 +340,7 @@ function fit(panel) {
       setLayout(l);
       return noOverflow();
     });
-    pick = { layout: whole ?? 'nometa wrap', size: MIN };
+    pick = { layout: whole ?? 'nometa wrap split', size: MIN };
     widthOk = false;
   }
   setLayout(pick.layout);
@@ -373,6 +373,7 @@ function fit(panel) {
       }
       lineLimit = true;
       box.style.fontSize = `${lo}px`;
+      if (!stacked) setLayout('nometa wrap split');
     }
   }
   const scroll = box.offsetHeight > H + 2;
