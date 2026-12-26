@@ -89,11 +89,15 @@ test('družstva: sloupec navíc za ratingem (např. tnr1508693)', () => {
   assert.equal(parseTeamRound(doc).matches[2].played, 7);
 });
 
-test('výchozí turnaje, jen když není zadaný ani jeden', () => {
+test('turnaje z prvního zadaného zdroje, zdroje se nemíchají', () => {
   const defaults = { vlevo: 1, vpravo: 2 };
   assert.deepEqual(chooseTournaments({ vlevo: 5, vpravo: null }, defaults), { vlevo: 5, vpravo: null });
   assert.deepEqual(chooseTournaments({ vlevo: null, vpravo: 6 }, defaults), { vlevo: null, vpravo: 6 });
-  assert.deepEqual(chooseTournaments({ vlevo: null, vpravo: null }, defaults), defaults);
+  const none = { vlevo: null, vpravo: null };
+  assert.deepEqual(chooseTournaments(none, defaults), defaults);
+  // v adrese jen levý: pravý zapamatovaný z dřívějška se nepřidá
+  assert.deepEqual(chooseTournaments({ vlevo: 5, vpravo: null }, { vlevo: 8, vpravo: 9 }, defaults), { vlevo: 5, vpravo: null });
+  assert.deepEqual(chooseTournaments(none, none), none);
 });
 
 test('nadpis kola', () => {

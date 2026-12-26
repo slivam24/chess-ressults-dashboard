@@ -191,9 +191,8 @@ table.pairs {
   white-space: nowrap;
   overflow: hidden;
 }
-.pairs .num { width: 3.3em; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pairs .num { text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
 .pairs col.c-bd { width: 2.6em; }
-.pairs col.c-num { width: 3.4em; }
 .pairs .num.main { color: var(--text); font-weight: 800; }
 .pairs.stand tr.top1 .bd, .pairs.stand tr.top2 .bd, .pairs.stand tr.top3 .bd { color: var(--text); }
 .pairs.stand tr.top1 td.bd { background: color-mix(in srgb, var(--accent) 45%, var(--row)); }
