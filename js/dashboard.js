@@ -10,11 +10,11 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=19';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, roundDone, winner } from './pairings.js?v=20';
 
 const REFRESH_MS = 30_000;
-// Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
-// a mezitím jednou za tuto dobu kvůli opravám výsledků.
+// Pořadí po dohraném kole se už nemění; znovu se stáhne až po vylosování nebo dohrání kola,
+// a mezitím jednou za tuto dobu kvůli opravám výsledků a odloženým partiím.
 const STANDINGS_RECHECK_MS = 5 * 60_000;
 const IDLE_MS = 4000;
 const SCROLL_PX_S = 28;
@@ -204,7 +204,7 @@ function renderPanel(el, tnr, view) {
     const why = t.standingsError
       ? `Pořadí se nepodařilo načíst (${esc(t.standingsError)}).`
       : t.standingsRound === 0
-        ? 'Pořadí se ukáže po dohrání 1. kola.'
+        ? 'Pořadí se ukáže, až bude celé kolo dohrané.'
         : t.standings === null
         ? 'Pořadí zatím není zveřejněné.'
         : 'Načítám pořadí…';
@@ -522,24 +522,21 @@ async function getDoc(url) {
   }
 }
 
-// pořadí podle čísla turnaje: { round, value: { standings, standingsRound }, at }
+// pořadí podle čísla turnaje: { state, value: { standings, standingsRound }, at }; state = kolo a jestli je dohrané
 const standingsCache = {};
 
 /** Doplní k turnaji pořadí po posledním dohraném kole; stahuje jen, když je ho potřeba. */
 async function addStandings(t) {
-  const rd = completedRound(t);
-  if (rd < 1) {
-    Object.assign(t, { standings: null, standingsRound: 0 });
-    return;
-  }
+  const state = `${t.round}|${roundDone(t)}`;
   const c = standingsCache[t.tnr];
-  if (c?.round === rd && Date.now() - c.at < STANDINGS_RECHECK_MS) {
+  if (c?.state === state && Date.now() - c.at < STANDINGS_RECHECK_MS) {
     Object.assign(t, c.value);
     return;
   }
   try {
-    const value = { standings: await loadStandings(t.tnr, t.kind === 'team', rd, getDoc), standingsRound: rd };
-    standingsCache[t.tnr] = { round: rd, value, at: Date.now() };
+    const rd = await completedRound(t, getDoc);
+    const value = { standings: rd ? await loadStandings(t.tnr, t.kind === 'team', rd, getDoc) : null, standingsRound: rd };
+    standingsCache[t.tnr] = { state, value, at: Date.now() };
     Object.assign(t, value);
   } catch (e) {
     // zůstane dřív stažené pořadí (s nadpisem svého kola), jinak chyba; zkusí se při dalším obnovení

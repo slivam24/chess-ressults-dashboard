@@ -21,8 +21,8 @@ Adresa: **https://slivam24.github.io/chess-ressults-dashboard/**
   s body a pomocnými hodnoceními (sloupce, které jsou u všech stejné, se vynechají); u družstev tabulka
   družstev. Ukazuje se vždy **po posledním dohraném kole** (všechny partie, u družstev všechny šachovnice,
   mají výsledek; kontumace se počítají, volno ne), průběžné pořadí uprostřed kola ne. Před dohráním
-  1. kola pořadí není. Hlídá se jen zobrazené kolo: když se vylosuje další a v předchozím zbývá odložená partie,
-  pořadí po něm se ukáže i bez jejího výsledku. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
+  1. kola pořadí není. Když v kole zbývá odložená partie, ukazuje se pořadí po dřívějším dohraném kole,
+  dokud se partie nebo některé další kolo nedohraje. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
   (v ⚙ Turnaje jde nastavit vždy / nikdy, nebo adresou `?sloupce=2` / `?sloupce=1`).
   Volba se pamatuje, jde zadat i adresou `?zobrazeni=poradi` nebo `?zobrazeni=oba`.
 - **Velikost písma:** tlačítka **A−**, **A+** a **Auto**, nebo klávesy **−**, **+** a **0**. Zvětšení je násobek
@@ -73,7 +73,8 @@ Ruční zřízení (zkopírováním kódu):
 Bezplatný tarif Cloudflare má 100 000 požadavků denně za celý účet (všechny jeho Workery dohromady).
 Dashboard potřebuje za 30 sekund jeden požadavek na turnaj jednotlivců a dva na turnaj družstev, tedy
 se dvěma turnaji 2 až 4, celý den kolem 6 000 až 11 500. Pořadí se k tomu stahuje jen jednou po každém
-dohraném kole (a pak jednou za 5 minut kvůli případným opravám výsledků).
+vylosování a dohrání kola (a pak jednou za 5 minut kvůli opravám výsledků a odloženým partiím).
+Během hraného kola se přitom kontroluje i předchozí kolo, při odložených partiích i starší.
 
 ## Kdy se co stahuje
 

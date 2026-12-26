@@ -310,26 +310,39 @@ export function parseStandings(doc) {
 }
 
 /**
- * Poslední kolo, které má všechny výsledky (0 = ještě žádné). Průběžné pořadí uprostřed kola
- * nedává smysl, proto se pořadí ukazuje po tomto kole.
+ * Má kolo všechny výsledky?
  * Jednotlivci: každá partie má výsledek (volno a nenasazení hráči se nepočítají).
  * Družstva: každá šachovnice každého zápasu má výsledek; zápas bez šachovnic (volno) se nepočítá.
  * Kontumace jsou výsledek.
  */
-export function completedRound(t) {
-  if (!t?.round) return 0;
-  let done;
+export function roundDone(t) {
+  if (!t?.round) return false;
   if (t.kind === 'team') {
     const all = t.matches || [];
     const withBoards = all.filter((m) => m.boards > 0);
-    done = withBoards.length
+    return withBoards.length
       ? withBoards.every((m) => m.played >= m.boards)
       : all.length > 0 && all.every((m) => m.result); // stránka bez šachovnic, jen se skóre zápasů
-  } else {
-    const games = (t.pairings || []).filter((g) => !g.black?.bye);
-    done = games.length > 0 && games.every((g) => g.result);
   }
-  return done ? t.round : t.round - 1;
+  const games = (t.pairings || []).filter((g) => !g.black?.bye);
+  return games.length > 0 && games.every((g) => g.result);
+}
+
+/**
+ * Poslední kolo, které má všechny výsledky (0 = ještě žádné). Průběžné pořadí uprostřed kola
+ * nedává smysl, proto se pořadí ukazuje po tomto kole. Starší kola se stahují a kontrolují také:
+ * další kolo se může vylosovat, i když v předchozím zbývá odložená partie.
+ */
+export async function completedRound(t, getDoc) {
+  if (roundDone(t)) return t.round;
+  for (let rd = t.round - 1; rd > 0; rd--) {
+    const round =
+      t.kind === 'team'
+        ? parseTeamRound(await getDoc(teamRoundUrl(t.tnr, rd)))
+        : parseIndividualRound(await getDoc(`${individualUrl(t.tnr)}&rd=${rd}`));
+    if (roundDone({ ...round, kind: t.kind, round: rd })) return rd;
+  }
+  return 0;
 }
 
 /** Adresy stránek. turdet=YES přidá hlavičku turnaje (počet kol). */

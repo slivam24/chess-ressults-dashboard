@@ -14,6 +14,7 @@ import {
   pageTitle,
   parseStandings,
   completedRound,
+  roundDone,
   winner,
   standingsUrl,
   loadTournament,
@@ -175,31 +176,57 @@ test('vítěz partie, zápasu i kontumace', () => {
 
 test('dohrané kolo: jednotlivci', () => {
   const ind = (f) => ({ kind: 'individual', ...parseIndividualRound(load(f)) });
-  assert.equal(completedRound(ind('pairings-individual.html')), 3); // 4. kolo se ještě hraje
-  assert.equal(completedRound(ind('pairings-finished.html')), 9); // volno se nepočítá
-  assert.equal(completedRound(ind('pairings-future-rounds.html')), 5);
+  assert.equal(roundDone(ind('pairings-individual.html')), false); // 4. kolo se ještě hraje
+  assert.equal(roundDone(ind('pairings-finished.html')), true); // volno se nepočítá
+  assert.equal(roundDone(ind('pairings-future-rounds.html')), false);
   const bye = { name: 'volno', bye: true };
-  assert.equal(completedRound({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '' }, { black: bye, result: '' }] }), 0);
-  assert.equal(completedRound({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '+ – −' }, { black: bye, result: '' }] }), 1);
-  assert.equal(completedRound(null), 0);
+  assert.equal(roundDone({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '' }, { black: bye, result: '' }] }), false);
+  assert.equal(roundDone({ kind: 'individual', round: 1, pairings: [{ black: {}, result: '+ – −' }, { black: bye, result: '' }] }), true);
+  assert.equal(roundDone(null), false);
 });
 
 test('dohrané kolo: družstva podle šachovnic', () => {
   const doc = load('pairings-team-round.html');
-  assert.equal(completedRound({ kind: 'team', ...parseTeamRound(doc) }), 2);
+  assert.equal(roundDone({ kind: 'team', ...parseTeamRound(doc) }), true);
 
   // jedna šachovnice bez výsledku: kolo ještě není dohrané, i když má zápas skóre
   const row = [...doc.querySelectorAll('tr')].find((tr) => tr.firstElementChild?.textContent.trim() === '3.2');
   row.lastElementChild.textContent = '';
   const r = parseTeamRound(doc);
   assert.deepEqual([r.matches[2].boards, r.matches[2].played], [8, 7]);
-  assert.equal(completedRound({ kind: 'team', ...r }), 1);
+  assert.equal(roundDone({ kind: 'team', ...r }), false);
 
   // zápas bez šachovnic (volno) se nepočítá; data bez šachovnic se řídí skóre zápasů
   const m = (boards, played, result = '') => ({ boards, played, result });
-  assert.equal(completedRound({ kind: 'team', round: 3, matches: [m(8, 8, '5 : 3'), m(0, 0)] }), 3);
-  assert.equal(completedRound({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }, { result: '' }] }), 2);
-  assert.equal(completedRound({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }] }), 3);
+  assert.equal(roundDone({ kind: 'team', round: 3, matches: [m(8, 8, '5 : 3'), m(0, 0)] }), true);
+  assert.equal(roundDone({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }, { result: '' }] }), false);
+  assert.equal(roundDone({ kind: 'team', round: 3, matches: [{ result: '5 : 3' }] }), true);
+});
+
+test('odložená partie: pořadí po dřívějším dohraném kole', async () => {
+  const round = (result) => {
+    const doc = load('pairings-team-round.html');
+    const row = [...doc.querySelectorAll('tr')].find((tr) => tr.firstElementChild?.textContent.trim() === '3.2');
+    row.lastElementChild.textContent = result;
+    return doc;
+  };
+  const pages = { 1: round('1 - 0'), 2: round('1 - 0'), 3: round(''), 4: round('') };
+  const urls = [];
+  const getDoc = async (url) => {
+    urls.push(url);
+    return pages[/&rd=(\d+)/.exec(url)[1]];
+  };
+  const t = (n) => ({ tnr: 7, kind: 'team', ...parseTeamRound(pages[n]), round: n });
+  assert.equal(await completedRound(t(4), getDoc), 2); // ve 3. kole zbývá odložená partie
+  assert.deepEqual(urls.map((u) => /art=3&rd=\d/.exec(u)[0]), ['art=3&rd=3', 'art=3&rd=2']);
+  urls.length = 0;
+  assert.equal(await completedRound(t(2), getDoc), 2); // dohrané aktuální kolo nic nestahuje
+  assert.deepEqual(urls, []);
+
+  // jednotlivci
+  const ind = async (url) => load(/&rd=2\b/.test(url) ? 'pairings-finished.html' : 'pairings-individual.html');
+  assert.equal(await completedRound({ tnr: 7, kind: 'individual', ...parseIndividualRound(await ind('')) }, ind), 2);
+  await assert.rejects(completedRound(t(4), async () => { throw new Error('výpadek'); }), /výpadek/);
 });
 
 test('adresa pořadí po kole', () => {
@@ -215,7 +242,7 @@ test('los a pořadí po posledním dohraném kole', async () => {
   };
   const t = await loadTournament(1, getDoc);
   assert.equal(t.round, 4);
-  const st = await loadStandings(1, false, completedRound(t), getDoc);
+  const st = await loadStandings(1, false, 3, getDoc);
   assert.match(urls.at(-1), /art=1&rd=3&/);
   assert.equal(st.after, 6); // nadpis stránky má přednost
 
@@ -229,5 +256,5 @@ test('los a pořadí po posledním dohraném kole', async () => {
   }
   const t2 = await loadTournament(1, async () => doc);
   assert.equal(t2.round, 1);
-  assert.equal(completedRound(t2), 0);
+  assert.equal(await completedRound(t2, async () => assert.fail('před 1. kolem není co stahovat')), 0);
 });
