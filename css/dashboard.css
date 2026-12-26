@@ -100,7 +100,6 @@ body.idle { cursor: none; }
   font-size: 1.2rem;
   z-index: 5;
 }
-.flash[hidden] { display: none; }
 
 /* dva panely */
 .boards {
@@ -273,9 +272,7 @@ table.pairs {
 .settings .opt { font-weight: 400; color: var(--muted); font-size: 0.9em; }
 .settings .err { color: var(--bad); min-height: 1.2em; margin: 0.2rem 0; }
 .settings .note { color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
-.settings .note a { color: var(--accent); }
 .settings .actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 1rem; flex-wrap: wrap; }
-.settings .actions [hidden] { display: none; }
 .settings .keys { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0 0.6rem; }
 .settings .grow { flex: 1; }
 .primary { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 700; }
@@ -291,4 +288,7 @@ table.pairs {
   .tools { flex-wrap: wrap; justify-content: flex-end; }
   #btnZoomAuto { display: none; }
   .status { display: none; }
+  /* slovo delší než celý řádek se rozdělí, kolečko barvy zůstane u něj */
+  .pairs.nometa.wrap .line { overflow-wrap: anywhere; }
+  .pairs.nometa.wrap .nb { display: inline-block; max-width: 100%; white-space: normal; word-break: break-all; }
 }

@@ -21,7 +21,8 @@ Adresa: **https://slivam24.github.io/chess-ressults-dashboard/**
   s body a pomocnými hodnoceními (sloupce, které jsou u všech stejné, se vynechají); u družstev tabulka
   družstev. Ukazuje se vždy **po posledním dohraném kole** (všechny partie, u družstev všechny šachovnice,
   mají výsledek; kontumace se počítají, volno ne), průběžné pořadí uprostřed kola ne. Před dohráním
-  1. kola pořadí není. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
+  1. kola pořadí není. Hlídá se jen zobrazené kolo: když se vylosuje další a v předchozím zbývá odložená partie,
+  pořadí po něm se ukáže i bez jejího výsledku. Dlouhé pořadí se samo rozdělí do dvou sloupců, když se tak vejde celé nebo větším písmem
   (v ⚙ Turnaje jde nastavit vždy / nikdy, nebo adresou `?sloupce=2` / `?sloupce=1`).
   Volba se pamatuje, jde zadat i adresou `?zobrazeni=poradi` nebo `?zobrazeni=oba`.
 - **Velikost písma:** tlačítka **A−**, **A+** a **Auto**, nebo klávesy **−**, **+** a **0**. Zvětšení je násobek
@@ -92,7 +93,7 @@ složka `/ (root)`.
 
 ```bash
 npm install
-npm test         # parser losu na uložených stránkách
+npm test         # parser losu, prostředník a rozložení (to v Chromu; jiná cesta: proměnná CHROME)
 npm run serve    # http://localhost:8080/
 ```
 

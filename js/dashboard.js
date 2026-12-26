@@ -10,7 +10,7 @@
 //   ?zobrazeni=poradi|oba           pořadí, nebo vlevo los a vpravo pořadí levého turnaje
 //   ?sloupce=1|2                    pořadí v jednom / dvou sloupcích (výchozí automaticky)
 
-import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=17';
+import { parseTournamentInput, chooseTournaments, loadTournament, loadStandings, completedRound, winner } from './pairings.js?v=18';
 
 const REFRESH_MS = 30_000;
 // Pořadí po dohraném kole se už nemění; znovu se stáhne až po dalším dohraném kole,
@@ -45,6 +45,7 @@ const store = {
 };
 
 let cfg = {}; // scripts/dashboard.json z webu: výchozí turnaje a prostředník
+let cfgLoaded = false;
 const live = {}; // los načtený živě, podle čísla turnaje
 let liveOk = null;
 let liveError = null;
@@ -546,7 +547,19 @@ async function addStandings(t) {
   }
 }
 
+async function loadConfig() {
+  try {
+    const res = await fetch(`scripts/dashboard.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) return;
+    cfg = await res.json();
+    cfgLoaded = true;
+  } catch {
+    /* zkusí se znovu při dalším načítání losu */
+  }
+}
+
 async function loadLive() {
+  if (!cfgLoaded) await loadConfig();
   const want = panels();
   const ids = [...new Set(want.map(([tnr]) => tnr).filter(Boolean))];
   const needStandings = (tnr) => want.some(([id, v]) => id === tnr && v === 'poradi');
@@ -568,6 +581,7 @@ async function loadLive() {
 let loading = null;
 let again = false;
 function load() {
+  if (!started) return;
   // změna turnaje nebo zobrazení během načítání: po dokončení se načte ještě jednou
   if (loading) again = true;
   // jedno načítání naráz; pomalý chess-results nesmí vrstvit požadavky
@@ -592,7 +606,7 @@ function tick() {
 }
 setInterval(tick, 1000);
 tick();
-setInterval(renderStatus, 30_000);
+setInterval(() => started && renderStatus(), 30_000);
 
 const isFull = () => !!document.fullscreenElement;
 let wakeLock = null;
@@ -715,8 +729,11 @@ $('btnDefault').addEventListener('click', () => {
   store.set('vpravo', '');
   history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
   $('settings').close();
-  render();
-  load();
+  if (!started) start();
+  else {
+    render();
+    load();
+  }
 });
 $('settingsForm').addEventListener('submit', (e) => {
   const l = $('inL').value.trim();
@@ -759,12 +776,7 @@ $('settingsForm').addEventListener('submit', (e) => {
 });
 
 async function init() {
-  try {
-    const res = await fetch(`scripts/dashboard.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) cfg = await res.json();
-  } catch {
-    /* bez výchozího nastavení to jde taky */
-  }
+  await loadConfig();
   // turnaje z adresy si prohlížeč zapamatuje, příště stačí otevřít stránku bez parametrů
   for (const k of ['vlevo', 'vpravo']) {
     const n = parseTournamentInput(params.get(k) || '');

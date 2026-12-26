@@ -7,7 +7,7 @@
 // Pustí jen stránky turnajů na chess-results.com (tnrČÍSLO.aspx), nic jiného.
 // Odpovídá jen webům z proměnné ALLOWED_ORIGINS (wrangler.jsonc), aby jiné stránky
 // nečerpaly denní limit účtu Cloudflare; bez proměnné odpovídá všem.
-// Použití: https://<tvůj-worker>.workers.dev/?url=https://chess-results.com/tnr1529674.aspx?lan=5&art=2
+// Použití: https://<tvůj-worker>.workers.dev/?url=https%3A%2F%2Fchess-results.com%2Ftnr1529674.aspx%3Flan%3D5%26art%3D2
 //
 // Nasazení: viz README, oddíl „Živé načítání každých 30 sekund“.
 
