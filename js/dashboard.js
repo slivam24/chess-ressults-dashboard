@@ -316,7 +316,7 @@ function fit(panel) {
   };
   const setLayout = (l) => {
     for (const t of tables) {
-      t.classList.remove('stack', 'wrap', 'nometa');
+      t.classList.remove('stack', 'wrap', 'nometa', 'split');
       if (l) t.classList.add(...l.split(' '));
     }
   };
@@ -340,7 +340,7 @@ function fit(panel) {
       setLayout(l);
       return noOverflow();
     });
-    pick = { layout: whole ?? 'nometa wrap', size: MIN };
+    pick = { layout: whole ?? 'nometa wrap split', size: MIN };
     widthOk = false;
   }
   setLayout(pick.layout);
@@ -373,6 +373,7 @@ function fit(panel) {
       }
       lineLimit = true;
       box.style.fontSize = `${lo}px`;
+      if (!stacked) setLayout('nometa wrap split');
     }
   }
   const scroll = box.offsetHeight > H + 2;

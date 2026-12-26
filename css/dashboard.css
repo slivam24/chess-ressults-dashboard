@@ -217,6 +217,9 @@ table.pairs {
 .pairs.stack .right .meta { margin: 0.05em 1.07em 0 0; }
 /* dlouhá jména se zalomí (nejvýš na dva řádky) místo zkrácení */
 .pairs.wrap .line { white-space: normal; line-height: 1.15; }
+/* slovo delší než celý řádek se rozdělí, kolečko barvy zůstane u něj */
+.pairs.split .line { overflow-wrap: anywhere; }
+.pairs.split .nb { display: inline-block; max-width: 100%; white-space: normal; word-break: break-all; }
 /* při ručním zvětšení: bez ratingu a bodů, ať se řádky nenatahují */
 .pairs.nometa .meta { display: none; }
 .pairs .win .name { color: var(--ok); }
@@ -281,9 +284,6 @@ table.pairs {
 @media (max-width: 900px) {
   .tools button { padding: 0.3rem 0.5rem; font-size: 0.85rem; white-space: nowrap; }
   #btnZoomAuto { display: none; }
-  /* slovo delší než celý řádek se rozdělí, kolečko barvy zůstane u něj */
-  .pairs.nometa.wrap .line { overflow-wrap: anywhere; }
-  .pairs.nometa.wrap .nb { display: inline-block; max-width: 100%; white-space: normal; word-break: break-all; }
 }
 
 /* úzké obrazovky: panely pod sebou */
